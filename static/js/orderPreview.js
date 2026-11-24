@@ -195,6 +195,24 @@ window.OrderPreview = (function () {
         if (jTypeMatch) result.jerseyType = jTypeMatch[1].trim().toLowerCase();
         else result.jerseyType = 'sleeveless';
 
+        const fitMatch = cleanNotes.match(/(?:Fit|ModelFit|Gender):\s*([^|]+)/i);
+        if (fitMatch) {
+            const fVal = fitMatch[1].trim().toLowerCase();
+            if (fVal.includes('women') || fVal.includes('female')) {
+                result.gender = 'female';
+                result.isFemale = true;
+            } else {
+                result.gender = 'male';
+                result.isFemale = false;
+            }
+        } else if (order.gender) {
+            result.gender = order.gender.toLowerCase();
+            result.isFemale = result.gender === 'female';
+        } else {
+            result.gender = 'male';
+            result.isFemale = false;
+        }
+
         const userNotesMatch = cleanNotes.match(/(?:CustomerNotes|Notes):\s*(.*)$/i);
         if (userNotesMatch) result.userNotes = userNotesMatch[1].trim().replace(/^["']+|["']+$/g, '');
 
@@ -273,6 +291,80 @@ window.OrderPreview = (function () {
         ctx.quadraticCurveTo(242, 365, 232, 456);
         ctx.quadraticCurveTo(167, 470, 102, 460);
         ctx.bezierCurveTo(110, 310, 124, 170, 136, isBack ? 68 : 72);
+        ctx.closePath();
+    }
+
+    function pathFemaleJersey(ctx, isBack = false) {
+        ctx.beginPath();
+        if (isBack) {
+            ctx.moveTo(256, 54);
+            ctx.quadraticCurveTo(208, 54, 180, 48);
+        } else {
+            ctx.moveTo(256, 86);
+            ctx.quadraticCurveTo(208, 84, 180, 48);
+        }
+        ctx.lineTo(134, 62);
+        ctx.bezierCurveTo(150, 115, 130, 165, 84, 192);
+        ctx.bezierCurveTo(90, 260, 106, 310, 106, 350);
+        ctx.bezierCurveTo(106, 390, 98, 435, 94, 468);
+        ctx.quadraticCurveTo(256, 482, 418, 468);
+        ctx.bezierCurveTo(414, 435, 406, 390, 406, 350);
+        ctx.bezierCurveTo(406, 310, 422, 260, 428, 192);
+        ctx.bezierCurveTo(382, 165, 362, 115, 378, 62);
+        ctx.lineTo(332, 48);
+        if (isBack) {
+            ctx.quadraticCurveTo(304, 54, 256, 54);
+        } else {
+            ctx.quadraticCurveTo(304, 84, 256, 86);
+        }
+        ctx.closePath();
+    }
+
+    function pathFemaleTshirt(ctx, isBack = false) {
+        ctx.beginPath();
+        if (isBack) {
+            ctx.moveTo(256, 40);
+            ctx.quadraticCurveTo(210, 40, 185, 36);
+        } else {
+            ctx.moveTo(256, 80);
+            ctx.quadraticCurveTo(210, 76, 185, 36);
+        }
+        ctx.lineTo(116, 32);
+        ctx.lineTo(24, 94);
+        ctx.lineTo(40, 182);
+        ctx.bezierCurveTo(74, 190, 104, 200, 126, 206);
+        ctx.bezierCurveTo(130, 260, 142, 310, 140, 350);
+        ctx.bezierCurveTo(138, 395, 146, 440, 148, 484);
+        ctx.quadraticCurveTo(256, 492, 364, 484);
+        ctx.bezierCurveTo(366, 440, 374, 395, 372, 350);
+        ctx.bezierCurveTo(370, 310, 382, 260, 386, 206);
+        ctx.bezierCurveTo(408, 200, 438, 190, 472, 182);
+        ctx.lineTo(488, 94);
+        ctx.lineTo(396, 32);
+        ctx.lineTo(327, 36);
+        if (isBack) {
+            ctx.quadraticCurveTo(302, 40, 256, 40);
+        } else {
+            ctx.quadraticCurveTo(302, 76, 256, 80);
+        }
+        ctx.closePath();
+    }
+
+    function pathFemaleShorts(ctx, isBack = false) {
+        ctx.beginPath();
+        if (isBack) {
+            ctx.moveTo(144, 82);
+            ctx.quadraticCurveTo(256, 90, 368, 82);
+        } else {
+            ctx.moveTo(144, 86);
+            ctx.quadraticCurveTo(256, 98, 368, 86);
+        }
+        ctx.bezierCurveTo(380, 170, 392, 285, 398, 436);
+        ctx.quadraticCurveTo(338, 444, 278, 432);
+        ctx.quadraticCurveTo(268, 355, 256, 305);
+        ctx.quadraticCurveTo(244, 355, 234, 432);
+        ctx.quadraticCurveTo(174, 444, 114, 436);
+        ctx.bezierCurveTo(120, 285, 132, 170, 144, isBack ? 82 : 86);
         ctx.closePath();
     }
 
@@ -878,10 +970,19 @@ window.OrderPreview = (function () {
         ctx.translate(offsetX, offsetY);
         ctx.scale(scaleFactor, scaleFactor);
 
-        if (options && (options.jerseyType === 'tshirt' || options.jerseyType === 't-shirt' || options.jerseyType === 't shirt')) {
-            pathTshirt(ctx, isBack);
+        const isFemale = options && (options.isFemale || options.gender === 'female');
+        if (isFemale) {
+            if (options && (options.jerseyType === 'tshirt' || options.jerseyType === 't-shirt' || options.jerseyType === 't shirt')) {
+                pathFemaleTshirt(ctx, isBack);
+            } else {
+                pathFemaleJersey(ctx, isBack);
+            }
         } else {
-            pathJersey(ctx, isBack);
+            if (options && (options.jerseyType === 'tshirt' || options.jerseyType === 't-shirt' || options.jerseyType === 't shirt')) {
+                pathTshirt(ctx, isBack);
+            } else {
+                pathJersey(ctx, isBack);
+            }
         }
         ctx.clip();
 
@@ -943,7 +1044,12 @@ window.OrderPreview = (function () {
         ctx.translate(offsetX, offsetY);
         ctx.scale(scaleFactor, scaleFactor);
 
-        pathShorts(ctx, isBack);
+        const isFemale = options && (options.isFemale || options.gender === 'female');
+        if (isFemale) {
+            pathFemaleShorts(ctx, isBack);
+        } else {
+            pathShorts(ctx, isBack);
+        }
         ctx.clip();
 
         ctx.drawImage(designCanvas, 0, 0, 512, 512);
@@ -984,7 +1090,7 @@ window.OrderPreview = (function () {
         ctx.save();
         ctx.translate(offsetX, offsetY);
         ctx.scale(scaleFactor, scaleFactor);
-        drawShortsStitches(ctx, false, isBack);
+        drawShortsStitches(ctx, isFemale, isBack);
         ctx.restore();
     }
 
@@ -1054,9 +1160,12 @@ window.OrderPreview = (function () {
         <div class="order-preview-card bg-[#070b14] border border-slate-800 rounded-3xl p-5 shadow-2xl my-2 text-white font-sans">
             <!-- Section Header -->
             <div class="flex items-center justify-between border-b border-slate-800/80 pb-3 mb-4 flex-wrap gap-2">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-400 font-bold border border-indigo-500/30">🎨 Selected Design</span>
                     <span class="text-xs text-slate-400 font-medium">Visual Preview &amp; Specifications</span>
+                    ${specs.isFemale
+                        ? '<span class="text-xs px-2.5 py-1 rounded-full bg-pink-500/20 text-pink-300 font-bold border border-pink-500/40 flex items-center gap-1 shadow-sm shadow-pink-500/20">👩 Women\'s Fit</span>'
+                        : '<span class="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/40 flex items-center gap-1 shadow-sm shadow-indigo-500/20">👨 Men\'s Fit</span>'}
                 </div>
                 <div class="flex items-center gap-2">
                     <!-- Piece Toggle Buttons -->
@@ -1078,7 +1187,7 @@ window.OrderPreview = (function () {
                 <div class="bg-[#030712] rounded-2xl border border-slate-800/80 p-4 flex flex-col items-center justify-center relative">
                     <div class="flex items-center justify-between w-full mb-3 px-1">
                         <p class="text-[10px] font-black tracking-widest text-slate-400 uppercase">FRONT VIEW</p>
-                        <span id="${prefix}-lbl-piece-front-${order.id}" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase tracking-wider">${currentPiece === 'full' ? 'Full Kit' : (currentPiece === 'jersey' ? 'Jersey Only' : 'Shorts Only')}</span>
+                        <span id="${prefix}-lbl-piece-front-${order.id}" class="text-[9px] font-bold px-2 py-0.5 rounded-full ${specs.isFemale ? 'bg-pink-500/10 text-pink-400 border border-pink-500/30' : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'} uppercase tracking-wider">${currentPiece === 'full' ? 'Full Kit' : (currentPiece === 'jersey' ? 'Jersey Only' : 'Shorts Only')} · ${specs.isFemale ? "Women's" : "Men's"}</span>
                     </div>
                     <div class="relative w-full aspect-square max-w-[280px] flex items-center justify-center">
                         <canvas id="${prefix}-canvas-front-${order.id}" width="320" height="320" class="w-full h-full object-contain rounded-xl drop-shadow-2xl"></canvas>
@@ -1089,7 +1198,7 @@ window.OrderPreview = (function () {
                 <div class="bg-[#030712] rounded-2xl border border-slate-800/80 p-4 flex flex-col items-center justify-center relative">
                     <div class="flex items-center justify-between w-full mb-3 px-1">
                         <p class="text-[10px] font-black tracking-widest text-slate-400 uppercase">BACK VIEW</p>
-                        <span id="${prefix}-lbl-piece-back-${order.id}" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase tracking-wider">${currentPiece === 'full' ? 'Full Kit' : (currentPiece === 'jersey' ? 'Jersey Only' : 'Shorts Only')}</span>
+                        <span id="${prefix}-lbl-piece-back-${order.id}" class="text-[9px] font-bold px-2 py-0.5 rounded-full ${specs.isFemale ? 'bg-pink-500/10 text-pink-400 border border-pink-500/30' : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'} uppercase tracking-wider">${currentPiece === 'full' ? 'Full Kit' : (currentPiece === 'jersey' ? 'Jersey Only' : 'Shorts Only')} · ${specs.isFemale ? "Women's" : "Men's"}</span>
                     </div>
                     <div class="relative w-full aspect-square max-w-[280px] flex items-center justify-center">
                         <canvas id="${prefix}-canvas-back-${order.id}" width="320" height="320" class="w-full h-full object-contain rounded-xl drop-shadow-2xl"></canvas>
@@ -1099,7 +1208,15 @@ window.OrderPreview = (function () {
 
             <!-- Human Readable Design Specs Grid -->
             <div id="specs-body-${prefix}-${order.id}" class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 space-y-3">
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/50">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase">Model Fit / Cut</p>
+                        <p class="font-bold text-white mt-0.5 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full ${specs.isFemale ? 'bg-pink-400' : 'bg-indigo-400'}"></span>
+                            <span class="${specs.isFemale ? 'text-pink-300' : 'text-indigo-300'}">${specs.isFemale ? "Women's Fit" : "Men's Fit"}</span>
+                        </p>
+                    </div>
+
                     <div class="bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/50">
                         <p class="text-[10px] text-slate-400 font-bold uppercase">Size &amp; Finish</p>
                         <p class="font-bold text-white mt-0.5"><span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-black">${specs.size}</span> · <span class="capitalize text-slate-300">${specs.finish}</span></p>

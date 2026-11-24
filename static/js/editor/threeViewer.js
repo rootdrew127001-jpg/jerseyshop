@@ -830,20 +830,16 @@ let currentGender = 'male';
  */
 export function loadJerseyModel(jerseyType = 'sleeveless', gender = 'male') {
     currentModelType = jerseyType;
-    currentGender = 'male';
+    currentGender = gender;
 
     let modelPath = '';
-    /* Female 3D models commented out
     if (gender === 'female') {
-        modelPath = (jerseyType === 'tshirt')
-            ? '/static/assets/models/female/(Female)+Regular+T-Shirt+Jersey+With+Sleeves.glb?v=' + Date.now()
-            : '/static/assets/models/female/(Female)+Sleeveless+Basketball+Jersey.glb?v=' + Date.now();
+        modelPath = '/static/assets/models/female/(Female)+Sleeveless+Basketball+Jersey.glb?v=' + Date.now();
     } else {
-    */
-    modelPath = (jerseyType === 'tshirt')
-        ? '/static/assets/models/male/Regular+T-Shirt+Jersey+With+Sleeves.glb?v=' + Date.now()
-        : '/static/assets/models/male/trey.glb?v=' + Date.now();
-    // }
+        modelPath = (jerseyType === 'tshirt')
+            ? '/static/assets/models/male/Regular+T-Shirt+Jersey+With+Sleeves.glb?v=' + Date.now()
+            : '/static/assets/models/male/trey.glb?v=' + Date.now();
+    }
     tryLoadGLB(modelPath);
 }
 

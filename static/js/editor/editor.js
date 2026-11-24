@@ -139,14 +139,23 @@ function bindControls() {
 
     function updateGenderUI(gender) {
         currentDesign.gender = gender;
+        const badge2D = document.getElementById('badge2DGender');
         if (gender === 'female') {
-            if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
-            if (genderMale) genderMale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
+            if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
+            if (genderMale) genderMale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
             if (lblGender) lblGender.textContent = "Women's";
+            if (badge2D) {
+                badge2D.className = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-pink-500/20 text-pink-300 border border-pink-500/40 flex items-center gap-1 shadow-sm shadow-pink-500/20';
+                badge2D.innerHTML = '👩 Women\'s Fit';
+            }
         } else {
-            if (genderMale) genderMale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
-            if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
+            if (genderMale) genderMale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
+            if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
             if (lblGender) lblGender.textContent = "Men's";
+            if (badge2D) {
+                badge2D.className = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 flex items-center gap-1 shadow-sm shadow-indigo-500/20';
+                badge2D.innerHTML = '👨 Men\'s Fit';
+            }
         }
     }
 
@@ -157,7 +166,6 @@ function bindControls() {
             applyDesign(currentDesign);
         });
     }
-    /* Women's Fit event listener commented out
     if (genderFemale) {
         genderFemale.addEventListener('click', () => {
             updateGenderUI('female');
@@ -165,7 +173,6 @@ function bindControls() {
             applyDesign(currentDesign);
         });
     }
-    */
 
     // Jersey Silhouette Style selector
     const typeSleeveless = document.getElementById('typeSleeveless');
@@ -1374,14 +1381,23 @@ function syncUI(design) {
     const genderMale = document.getElementById('genderMale');
     const genderFemale = document.getElementById('genderFemale');
     const lblGender = document.getElementById('lblGender');
+    const badge2D = document.getElementById('badge2DGender');
     if (gender === 'female') {
-        if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
-        if (genderMale) genderMale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
+        if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
+        if (genderMale) genderMale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
         if (lblGender) lblGender.textContent = "Women's";
+        if (badge2D) {
+            badge2D.className = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-pink-500/20 text-pink-300 border border-pink-500/40 flex items-center gap-1 shadow-sm shadow-pink-500/20';
+            badge2D.innerHTML = '👩 Women\'s Fit';
+        }
     } else {
-        if (genderMale) genderMale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
-        if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
+        if (genderMale) genderMale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
+        if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
         if (lblGender) lblGender.textContent = "Men's";
+        if (badge2D) {
+            badge2D.className = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 flex items-center gap-1 shadow-sm shadow-indigo-500/20';
+            badge2D.innerHTML = '👨 Men\'s Fit';
+        }
     }
 
     const jType = design.jerseyType || 'sleeveless';

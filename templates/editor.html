@@ -742,6 +742,10 @@
                         <p class="font-bold text-white capitalize" id="summaryFont">-</p>
                     </div>
                     <div>
+                        <p class="text-slate-400">Model Fit / Cut</p>
+                        <p class="font-bold text-white capitalize" id="summaryGender">Men's Athletic Fit</p>
+                    </div>
+                    <div>
                         <p class="text-slate-400">Jersey Type</p>
                         <p class="font-bold text-white capitalize" id="summaryJerseyType">Sleeveless Tank</p>
                     </div>
@@ -1105,21 +1109,19 @@
                     <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Model Fit / Gender</p>
                     <span id="lblGender" class="text-[9px] font-bold text-indigo-400 uppercase tracking-wider">Men's</span>
                 </div>
-                <div class="grid grid-cols-1 gap-2">
-                    <button id="genderMale" type="button" class="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer">
-                        <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="genderMale" type="button" class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer">
+                        <svg class="w-4 h-4 text-white flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 2a5 5 0 105 5 5 5 0 00-5-5zm0 12c-5.33 0-8 2.67-8 4v2h16v-2c0-1.33-2.67-4-8-4z"/>
                         </svg>
-                        <span>Men's Athletic Fit</span>
+                        <span>Men's Fit</span>
                     </button>
-                    <!-- Women's Fit commented out
-                    <button id="genderFemale" type="button" class="flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer">
-                        <svg class="w-4 h-4 text-pink-300" viewBox="0 0 24 24" fill="currentColor">
+                    <button id="genderFemale" type="button" class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer">
+                        <svg class="w-4 h-4 text-pink-300 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 2a5 5 0 105 5 5 5 0 00-5-5zm0 12c-4 0-7 2-7 4v2h14v-2c0-2-3-4-7-4z"/>
                         </svg>
                         <span>Women's Fit</span>
                     </button>
-                    -->
                 </div>
             </div>
 
@@ -1872,6 +1874,11 @@
                 <button id="btnPieceFull" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white transition" title="Show Full Kit: Jersey and Shorts together">Full Kit</button>
                 <button id="btnPieceJersey" class="px-3 py-1.5 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition" title="Show Jersey Top Only">Jersey Only</button>
                 <button id="btnPieceShorts" class="px-3 py-1.5 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition" title="Show Shorts Only">Shorts Only</button>
+
+                <div class="h-5 w-px bg-slate-700 mx-1"></div>
+                <span id="badge2DGender" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1 shadow-sm shadow-indigo-900/30">
+                    👨 Men's Fit
+                </span>
             </div>
             <div id="card2DFront" class="flex flex-col items-center flex-shrink-0 view-card-2d">
                 <p class="text-xs font-black uppercase tracking-wider text-slate-400 mb-3">Front View</p>
@@ -2649,6 +2656,8 @@
         document.getElementById('summaryFinish').textContent = design.finish || 'matte';
         document.getElementById('summaryLogo').textContent = design.logo || 'none';
         document.getElementById('summaryFont').textContent = design.font || 'athletic';
+        const elGender = document.getElementById('summaryGender');
+        if (elGender) elGender.textContent = design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit";
         const elJType = document.getElementById('summaryJerseyType');
         if (elJType) elJType.textContent = design.jerseyType === 'tshirt' ? 'T-Shirt (With Sleeves)' : 'Sleeveless (Tank Top)';
         const elShorts = document.getElementById('summaryShorts');
@@ -2768,7 +2777,7 @@
                     shipping_fee: context.shipping_fee,
                     roster: context.roster,
                     ...context.shipping,
-                    notes: `OrderType: ${context.order_type} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
+                    notes: `OrderType: ${context.order_type} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
                 })
             });
 
