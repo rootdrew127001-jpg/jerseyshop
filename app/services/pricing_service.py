@@ -6,6 +6,7 @@ DEFAULT_PRICING = {
     "sleeveless_base": 850.0,
     "tshirt_base": 950.0,
     "shorts_addon": 350.0,
+    "shorts_only_base": 500.0,
     "finish_matte": 0.0,
     "finish_satin": 0.0,
     "finish_metallic": 0.0,
@@ -24,6 +25,7 @@ PRICING_CATEGORIES = {
     "sleeveless_base": "base",
     "tshirt_base": "base",
     "shorts_addon": "addon",
+    "shorts_only_base": "base",
     "finish_matte": "finish",
     "finish_satin": "finish",
     "finish_metallic": "finish",
@@ -42,6 +44,7 @@ PRICING_DESCRIPTIONS = {
     "sleeveless_base": "Base price for Basketball / Sleeveless tank jersey",
     "tshirt_base": "Base price for T-Shirt jersey with sleeves",
     "shorts_addon": "Additional fee for matching or custom shorts kit",
+    "shorts_only_base": "Base price for Shorts Only standalone apparel",
     "finish_matte": "Matte standard finish premium",
     "finish_satin": "Satin finish premium",
     "finish_metallic": "Metallic finish premium",
@@ -133,22 +136,41 @@ def calculate_order_pricing(
     finish: str,
     has_shorts: bool,
     quantity: int,
-    pricing: dict
+    pricing: dict,
+    outfit_piece: str = "full"
 ) -> dict:
     qty = max(int(quantity or 1), 1)
     j_type = (jersey_type or "sleeveless").lower().strip()
     fin = (finish or "matte").lower().strip()
+    piece = (outfit_piece or "full").lower().strip()
 
-    if "tshirt" in j_type or "sleeve" in j_type and "tank" not in j_type and "sleeveless" not in j_type:
-        base_unit = max(0.0, float(pricing.get("tshirt_base", 950.0)))
-        resolved_type = "tshirt"
+    if piece == "shorts":
+        base_unit = 0.0
+        shorts_unit = max(0.0, float(pricing.get("shorts_only_base", 500.0)))
+        resolved_type = "shorts"
+        resolved_has_shorts = True
+    elif piece == "jersey":
+        if "tshirt" in j_type or ("sleeve" in j_type and "tank" not in j_type and "sleeveless" not in j_type):
+            base_unit = max(0.0, float(pricing.get("tshirt_base", 950.0)))
+            resolved_type = "tshirt"
+        else:
+            base_unit = max(0.0, float(pricing.get("sleeveless_base", 850.0)))
+            resolved_type = "sleeveless"
+        shorts_unit = 0.0
+        resolved_has_shorts = False
     else:
-        base_unit = max(0.0, float(pricing.get("sleeveless_base", 850.0)))
-        resolved_type = "sleeveless"
+        # "full" or default
+        if "tshirt" in j_type or ("sleeve" in j_type and "tank" not in j_type and "sleeveless" not in j_type):
+            base_unit = max(0.0, float(pricing.get("tshirt_base", 950.0)))
+            resolved_type = "tshirt"
+        else:
+            base_unit = max(0.0, float(pricing.get("sleeveless_base", 850.0)))
+            resolved_type = "sleeveless"
+        shorts_unit = max(0.0, float(pricing.get("shorts_addon", 350.0))) if has_shorts else 0.0
+        resolved_has_shorts = has_shorts
+        piece = "full" if has_shorts else "jersey"
 
     finish_unit = 0.0
-    shorts_unit = max(0.0, float(pricing.get("shorts_addon", 350.0))) if has_shorts else 0.0
-
     raw_unit_price = max(0.0, base_unit + shorts_unit)
     raw_subtotal = max(0.0, round(raw_unit_price * qty, 2))
 
@@ -184,10 +206,11 @@ def calculate_order_pricing(
 
     return {
         "jersey_type": resolved_type,
+        "outfit_piece": piece,
         "base_unit_price": base_unit,
         "finish": fin,
         "finish_unit_price": finish_unit,
-        "has_shorts": has_shorts,
+        "has_shorts": resolved_has_shorts,
         "shorts_unit_price": shorts_unit,
         "raw_unit_price": raw_unit_price,
         "raw_subtotal": raw_subtotal,

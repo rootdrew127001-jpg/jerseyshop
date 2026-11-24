@@ -13,6 +13,7 @@ class CalculatePriceRequest(BaseModel):
     finish: Optional[str] = "matte"
     has_shorts: Optional[bool] = False
     quantity: Optional[int] = 1
+    outfit_piece: Optional[str] = "full"
 
 @router.get("/config")
 def get_pricing_config(db: Session = Depends(get_db)):
@@ -47,6 +48,7 @@ def calculate_price(
         finish=payload.finish,
         has_shorts=payload.has_shorts,
         quantity=payload.quantity,
-        pricing=pricing
+        pricing=pricing,
+        outfit_piece=payload.outfit_piece or "full"
     )
     return breakdown

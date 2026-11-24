@@ -54,6 +54,7 @@ class OrderCreate(BaseModel):
     jersey_type: Optional[str] = "sleeveless"
     finish: Optional[str] = "matte"
     has_shorts: Optional[bool] = False
+    outfit_piece: Optional[str] = "full"
     size: Optional[str] = "M"
     quantity: Optional[int] = 1
     price: Optional[float] = 0.0

@@ -768,7 +768,7 @@
                     <div class="grid grid-cols-2 gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-700">
                         <button type="button" id="btnOrderModeSingle" onclick="switchCheckoutOrderMode('single')"
                             class="py-2.5 rounded-xl text-xs font-bold transition bg-indigo-600 text-white shadow-sm cursor-pointer">
-                            👤 Single Jersey
+                            <span id="lblOrderModeSingleText">👤 Single Jersey</span>
                         </button>
                         <button type="button" id="btnOrderModeTeam" onclick="switchCheckoutOrderMode('team')"
                             class="py-2.5 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white cursor-pointer">
@@ -778,7 +778,7 @@
                 </div>
 
                 <div id="singleOrderSection" class="space-y-4">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Jersey Details</p>
+                    <p id="lblSingleDetailsTitle" class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Jersey Details</p>
                     <div>
                         <label class="text-xs text-slate-300 mb-1 block">Size</label>
                         <select id="orderSize"
@@ -809,10 +809,10 @@
                     <div class="flex items-center justify-between">
                         <div>
                             <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Team Squad Roster</p>
-                            <p class="text-xs text-slate-400"><span id="teamRosterCount">1</span> player jerseys configured</p>
+                            <p class="text-xs text-slate-400"><span id="teamRosterCount">1</span> <span id="lblTeamRosterUnit">player jerseys configured</span></p>
                         </div>
                         <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="addRosterRows(1)" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition">
+                            <button type="button" id="btnAddRoster1" onclick="addRosterRows(1)" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition">
                                 +1 Player
                             </button>
                             <button type="button" onclick="addRosterRows(5)" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition">
@@ -829,9 +829,9 @@
                             <thead class="text-[10px] uppercase text-slate-400 font-black border-b border-slate-700/60 pb-1">
                                 <tr>
                                     <th class="p-1.5 w-6">#</th>
-                                    <th class="p-1.5">Player Name</th>
-                                    <th class="p-1.5 w-16">No.</th>
-                                    <th class="p-1.5 w-16">Size</th>
+                                    <th id="thPlayerName" class="p-1.5">Player Name</th>
+                                    <th id="thPlayerNumber" class="p-1.5 w-16">No.</th>
+                                    <th id="thPlayerSize" class="p-1.5 w-16">Size</th>
                                     <th class="p-1.5 w-8 text-center" title="Preview on 3D Model">3D</th>
                                     <th class="p-1.5 w-8 text-right">✕</th>
                                 </tr>
@@ -839,7 +839,7 @@
                             <tbody id="teamRosterTableBody" class="divide-y divide-slate-800"></tbody>
                         </table>
                     </div>
-                    <p class="text-[10px] text-slate-400">💡 Click the 👁️ icon on any player row to preview their name and number on the 3D model.</p>
+                    <p id="lblRosterHelpTip" class="text-[10px] text-slate-400">💡 Click the 👁️ icon on any player row to preview their name and number on the 3D model.</p>
                     <div>
                         <label class="text-xs text-slate-300 mb-1 block">Team Order Notes (optional)</label>
                         <textarea id="teamOrderNotes" rows="2" placeholder="Any special instructions for the squad..."
@@ -1039,6 +1039,174 @@
         </div>
     </div>
 
+    <!-- Pre-Design Product Selection Modal (Item #5) -->
+    <div id="productSelectModal" style="display:none;"
+        class="fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
+        <div class="bg-slate-900 border border-slate-700/80 w-full max-w-4xl rounded-3xl p-6 sm:p-8 shadow-2xl relative text-white">
+            
+            <!-- Close button in top-right -->
+            <button type="button" onclick="closeProductSelectModal()" 
+                class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-lg font-bold transition cursor-pointer"
+                title="Dismiss & continue">
+                &times;
+            </button>
+
+            <!-- Header -->
+            <div class="text-center max-w-xl mx-auto mb-6 sm:mb-8">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 text-xs font-black tracking-wider uppercase mb-3">
+                    <span>🏀</span> Modelyx Customizer Studio
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    What would you like to design today?
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-400 mt-2">
+                    Select the apparel piece you want to customize or purchase. Camera view, 2D design canvas, and base pricing will configure automatically.
+                </p>
+            </div>
+
+            <!-- 3 Product Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-6">
+                
+                <!-- 1. Full Kit (Jersey + Shorts) -->
+                <div onclick="selectProductPiece('full')"
+                    class="group relative bg-gradient-to-b from-slate-800/90 to-slate-900/90 hover:from-indigo-950/40 hover:to-slate-900 border-2 border-indigo-500/50 hover:border-indigo-400 rounded-3xl p-5 sm:p-6 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 shadow-xl hover:shadow-indigo-900/30 cursor-pointer">
+                    
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+                        <span class="bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md shadow-indigo-900/50 flex items-center gap-1">
+                            ⭐ Most Popular
+                        </span>
+                    </div>
+
+                    <div>
+                        <div class="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-3xl mx-auto mb-4 group-hover:scale-110 transition-transform">
+                            🎽🩳
+                        </div>
+                        <h3 class="text-lg font-black text-white text-center">Full Kit</h3>
+                        <p class="text-xs text-indigo-300 font-semibold text-center mt-0.5">Jersey Top + Matching Shorts</p>
+
+                        <div class="my-4 text-center">
+                            <span id="lblModalPriceFull" class="text-2xl sm:text-3xl font-black text-white">₱1,200</span>
+                            <span class="text-xs text-slate-400 font-normal"> / uniform</span>
+                        </div>
+
+                        <ul class="text-xs text-slate-300 space-y-2 mt-4 border-t border-slate-700/60 pt-4">
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Full kit 3D & 2D synchronized view
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Matching top & shorts color styling
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Front & back player names, numbers & logos
+                            </li>
+                        </ul>
+                    </div>
+
+                    <button type="button" class="w-full mt-6 bg-indigo-600 group-hover:bg-indigo-500 text-white font-bold py-3 rounded-2xl transition text-xs shadow-lg shadow-indigo-950/40 flex items-center justify-center gap-1 cursor-pointer">
+                        <span>Design Full Kit</span>
+                        <span>→</span>
+                    </button>
+                </div>
+
+                <!-- 2. Jersey Only (Top) -->
+                <div onclick="selectProductPiece('jersey')"
+                    class="group relative bg-slate-800/60 hover:bg-slate-800 border-2 border-slate-700 hover:border-indigo-400/70 rounded-3xl p-5 sm:p-6 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 shadow-lg hover:shadow-indigo-900/20 cursor-pointer">
+                    
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+                        <span class="bg-slate-700 text-slate-300 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border border-slate-600 flex items-center gap-1">
+                            🎽 Top Only
+                        </span>
+                    </div>
+
+                    <div>
+                        <div class="w-16 h-16 rounded-2xl bg-slate-700/50 border border-slate-600/50 flex items-center justify-center text-3xl mx-auto mb-4 group-hover:scale-110 transition-transform">
+                            🎽
+                        </div>
+                        <h3 class="text-lg font-black text-white text-center">Jersey Only</h3>
+                        <p class="text-xs text-slate-400 font-semibold text-center mt-0.5">Sleeveless Tank or T-Shirt</p>
+
+                        <div class="my-4 text-center">
+                            <span id="lblModalPriceJersey" class="text-2xl sm:text-3xl font-black text-white">₱850</span>
+                            <span class="text-xs text-slate-400 font-normal"> / tank</span>
+                            <p id="lblModalPriceTshirt" class="text-[11px] text-slate-400 mt-0.5">₱950 for T-Shirt Jersey</p>
+                        </div>
+
+                        <ul class="text-xs text-slate-300 space-y-2 mt-4 border-t border-slate-700/60 pt-4">
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Upper body camera zoom & 2D focus
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Full front team title & back name/number
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Excludes shorts price from checkout
+                            </li>
+                        </ul>
+                    </div>
+
+                    <button type="button" class="w-full mt-6 bg-slate-700 group-hover:bg-indigo-600 text-slate-200 group-hover:text-white font-bold py-3 rounded-2xl transition text-xs flex items-center justify-center gap-1 cursor-pointer">
+                        <span>Design Jersey Only</span>
+                        <span>→</span>
+                    </button>
+                </div>
+
+                <!-- 3. Shorts Only (Bottom) -->
+                <div onclick="selectProductPiece('shorts')"
+                    class="group relative bg-slate-800/60 hover:bg-slate-800 border-2 border-slate-700 hover:border-indigo-400/70 rounded-3xl p-5 sm:p-6 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 shadow-lg hover:shadow-indigo-900/20 cursor-pointer">
+                    
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+                        <span class="bg-slate-700 text-slate-300 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border border-slate-600 flex items-center gap-1">
+                            🩳 Bottom Only
+                        </span>
+                    </div>
+
+                    <div>
+                        <div class="w-16 h-16 rounded-2xl bg-slate-700/50 border border-slate-600/50 flex items-center justify-center text-3xl mx-auto mb-4 group-hover:scale-110 transition-transform">
+                            🩳
+                        </div>
+                        <h3 class="text-lg font-black text-white text-center">Shorts Only</h3>
+                        <p class="text-xs text-slate-400 font-semibold text-center mt-0.5">Athletic Basketball Shorts</p>
+
+                        <div class="my-4 text-center">
+                            <span id="lblModalPriceShorts" class="text-2xl sm:text-3xl font-black text-white">₱500</span>
+                            <span class="text-xs text-slate-400 font-normal"> / shorts</span>
+                        </div>
+
+                        <ul class="text-xs text-slate-300 space-y-2 mt-4 border-t border-slate-700/60 pt-4">
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Lower-body camera zoom & 2D shorts view
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Custom leg logo, player number & text
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <span class="text-emerald-400 font-bold">✓</span> Excludes jersey top fee from checkout
+                            </li>
+                        </ul>
+                    </div>
+
+                    <button type="button" class="w-full mt-6 bg-slate-700 group-hover:bg-indigo-600 text-slate-200 group-hover:text-white font-bold py-3 rounded-2xl transition text-xs flex items-center justify-center gap-1 cursor-pointer">
+                        <span>Design Shorts Only</span>
+                        <span>→</span>
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Footer note & quick skip -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800 text-xs text-slate-400">
+                <div class="flex items-center gap-2">
+                    <span class="text-indigo-400">💡</span>
+                    <span>You can switch outfit pieces anytime while designing using the 2D toolbar or left sidebar.</span>
+                </div>
+                <button type="button" onclick="selectProductPiece('full')" class="hover:text-white underline font-semibold transition cursor-pointer flex-shrink-0">
+                    Skip & Default to Full Kit
+                </button>
+            </div>
+
+        </div>
+    </div>
+
     <!-- Left Panel -->
     <div id="leftSidebar" class="w-80 md:w-88 xl:w-96 bg-slate-800 text-white flex flex-col z-10 shadow-2xl overflow-y-auto shrink-0 transition-all duration-300">
         <div class="p-4 sm:p-5 border-b border-slate-700">
@@ -1102,6 +1270,34 @@
                 class="w-full bg-slate-700/80 hover:bg-slate-700 text-slate-200 font-bold py-2.5 px-4 rounded-xl transition text-xs border border-slate-600/50 flex items-center justify-center gap-2 cursor-pointer shadow-sm">
                 🎲 Generate Random Design
             </button>
+
+            <!-- Outfit Piece / What to Make & Design (Item #5) -->
+            <div class="space-y-2 pb-3 border-b border-slate-700/40">
+                <div class="flex justify-between items-center">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Outfit Piece (What to Make)</p>
+                    <div class="flex items-center gap-2">
+                        <span id="lblOutfitPiece" class="text-[9px] font-bold text-indigo-400 uppercase tracking-wider">Full Kit</span>
+                        <button type="button" onclick="openProductSelectModal()" class="text-[9px] text-slate-400 hover:text-white underline cursor-pointer">Change</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="sideBtnPieceFull" type="button" class="flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer">
+                        <span class="text-base">🎽🩳</span>
+                        <span class="text-[10px] mt-0.5">Full Kit</span>
+                        <span id="lblSidePriceFull" class="text-[8px] text-indigo-200">₱1,200</span>
+                    </button>
+                    <button id="sideBtnPieceJersey" type="button" class="flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer">
+                        <span class="text-base">🎽</span>
+                        <span class="text-[10px] mt-0.5">Jersey Only</span>
+                        <span id="lblSidePriceJersey" class="text-[8px] text-slate-400">₱850</span>
+                    </button>
+                    <button id="sideBtnPieceShorts" type="button" class="flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer">
+                        <span class="text-base">🩳</span>
+                        <span class="text-[10px] mt-0.5">Shorts Only</span>
+                        <span id="lblSidePriceShorts" class="text-[8px] text-slate-400">₱500</span>
+                    </button>
+                </div>
+            </div>
 
             <!-- Model Fit & Gender Selector -->
             <div class="space-y-2 pb-3 border-b border-slate-700/40">
@@ -1951,7 +2147,7 @@
     </div>
 
     <script type="module">
-    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261025_parity_fix';
+    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261124_dynamic_modal_pricing';
     initEditor();
      setTimeout(function() {
          const c = document.getElementById('canvasFront2D');
@@ -1983,6 +2179,65 @@
     window.confirmLeaveToSettings = function() {
         location.href = '/settings.html';
     };
+
+    window.syncModalPricing = function() {
+        const cfg = window.pricingConfig || {};
+        const tankPrice = parseFloat(cfg.sleeveless_base) || 850;
+        const tshirtPrice = parseFloat(cfg.tshirt_base) || 950;
+        const shortsAddon = parseFloat(cfg.shorts_addon) || 350;
+        const shortsOnly = parseFloat(cfg.shorts_only_base) || 500;
+        const fullKitPrice = tankPrice + shortsAddon;
+
+        const elFull = document.getElementById('lblModalPriceFull');
+        const elJersey = document.getElementById('lblModalPriceJersey');
+        const elTshirt = document.getElementById('lblModalPriceTshirt');
+        const elShorts = document.getElementById('lblModalPriceShorts');
+
+        if (elFull) elFull.textContent = `₱${fullKitPrice.toLocaleString()}`;
+        if (elJersey) elJersey.textContent = `₱${tankPrice.toLocaleString()}`;
+        if (elTshirt) elTshirt.textContent = `₱${tshirtPrice.toLocaleString()} for T-Shirt Jersey`;
+        if (elShorts) elShorts.textContent = `₱${shortsOnly.toLocaleString()}`;
+    };
+
+    window.openProductSelectModal = function() {
+        if (typeof window.syncModalPricing === 'function') {
+            window.syncModalPricing();
+        }
+        const m = document.getElementById('productSelectModal');
+        if (m) m.style.display = 'flex';
+    };
+
+    window.closeProductSelectModal = function() {
+        const m = document.getElementById('productSelectModal');
+        if (m) m.style.display = 'none';
+    };
+
+    window.selectProductPiece = function(piece) {
+        sessionStorage.setItem('modelyx_product_chosen', piece);
+        if (typeof window._updatePieceUI === 'function') {
+            window._updatePieceUI(piece);
+        }
+        window.closeProductSelectModal();
+    };
+
+    setTimeout(async () => {
+        if (!window.pricingConfig && typeof window.loadPricingConfig === 'function') {
+            try { await window.loadPricingConfig(); } catch (e) {}
+        }
+        if (typeof window.syncModalPricing === 'function') {
+            window.syncModalPricing();
+        }
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlPiece = urlParams.get('piece');
+        if (urlPiece && ['full', 'jersey', 'shorts'].includes(urlPiece)) {
+            sessionStorage.setItem('modelyx_product_chosen', urlPiece);
+            if (typeof window._updatePieceUI === 'function') {
+                window._updatePieceUI(urlPiece);
+            }
+        } else if (!sessionStorage.getItem('modelyx_product_chosen')) {
+            window.openProductSelectModal();
+        }
+    }, 200);
 
     const PRICE_PER_JERSEY = 850;
     const SHIPPING_FEE = 120;
@@ -2173,6 +2428,7 @@
             design,
             order_type: pricing.order_type,
             jersey_type: pricing.jersey_type,
+            outfit_piece: pricing.outfit_piece || design.viewPiece || 'full',
             finish: pricing.finish,
             has_shorts: pricing.has_shorts,
             size: size,
@@ -2191,19 +2447,29 @@
 
     function renderSummary(containerId, context) {
         const isTeam = context.order_type === 'team';
+        const piece = context.outfit_piece || 'full';
+        const isShorts = piece === 'shorts';
+        const pieceTitle = isShorts ? '🩳 Shorts Only' : (piece === 'jersey' ? '🎽 Jersey Top Only' : '🎽🩳 Full Uniform Kit');
         const sizeBreakdown = (isTeam && context.roster && context.roster.length)
-            ? context.roster.map(r => `${r.player_name || 'Player'} #${r.player_number || ''} (${r.size})`).slice(0, 5).join(', ') + (context.roster.length > 5 ? ` +${context.roster.length - 5} more` : '')
+            ? context.roster.map(r => isShorts ? `#${r.player_number || ''} (${r.size})` : `${r.player_name || 'Player'} #${r.player_number || ''} (${r.size})`).slice(0, 5).join(', ') + (context.roster.length > 5 ? ` +${context.roster.length - 5} more` : '')
             : `Size ${context.size}`;
+
+        const garmentTitle = isShorts 
+            ? `Custom Athletic Shorts #${context.design.shortsNumber || '00'}`
+            : `${(context.design.showFrontText ? context.design.frontText : '') || (context.design.showBackText ? context.design.backName : '') || 'Custom Jersey'} #${context.design.number || '00'}`;
 
         document.getElementById(containerId).innerHTML = `
             <div>
-                <div class="flex items-center gap-2 mb-1">
+                <div class="flex items-center gap-2 mb-1 flex-wrap">
                     <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Order Format</span>
                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isTeam ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40' : 'bg-slate-600 text-slate-200'}">
-                        ${isTeam ? `👥 Team Roster (${context.quantity} jerseys)` : '👤 Single Jersey'}
+                        ${isTeam ? `👥 Team Roster (${context.quantity} items)` : `👤 Single (${pieceTitle})`}
+                    </span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/30">
+                        ${pieceTitle}
                     </span>
                 </div>
-                <p class="font-bold text-white">${(context.design.showFrontText ? context.design.frontText : '') || (context.design.showBackText ? context.design.backName : '') || 'Custom Jersey'} #${context.design.number || '00'}</p>
+                <p class="font-bold text-white">${garmentTitle}</p>
                 <p class="text-xs text-slate-400 mt-0.5">${sizeBreakdown}</p>
             </div>
             <div class="border-t border-slate-600 pt-3">
@@ -2360,25 +2626,78 @@
     };
 
     window.renderTeamRosterUI = function() {
+        const design = getCurrentDesign();
+        const piece = design.viewPiece || 'full';
+        const isShorts = piece === 'shorts';
         const tbody = document.getElementById('teamRosterTableBody');
         const countEl = document.getElementById('teamRosterCount');
+        const unitEl = document.getElementById('lblTeamRosterUnit');
+        const thPlayerName = document.getElementById('thPlayerName');
+        const thPlayerNumber = document.getElementById('thPlayerNumber');
+        const thPlayerSize = document.getElementById('thPlayerSize');
+        const btnAdd1 = document.getElementById('btnAddRoster1');
+        const helpTipEl = document.getElementById('lblRosterHelpTip');
+        const singleBtnText = document.getElementById('lblOrderModeSingleText');
+        const singleTitle = document.getElementById('lblSingleDetailsTitle');
+
         if (countEl) countEl.textContent = window.teamRosterList.length;
+
+        if (unitEl) {
+            unitEl.textContent = isShorts ? 'player shorts configured' : (piece === 'jersey' ? 'player jerseys configured' : 'player uniform kits configured');
+        }
+        if (singleBtnText) {
+            singleBtnText.textContent = isShorts ? '👤 Single Shorts' : (piece === 'jersey' ? '👤 Single Jersey' : '👤 Single Kit');
+        }
+        if (singleTitle) {
+            singleTitle.textContent = isShorts ? 'Shorts Details' : (piece === 'jersey' ? 'Jersey Details' : 'Full Kit Details');
+        }
+        if (btnAdd1) {
+            btnAdd1.textContent = isShorts ? '+1 Shorts' : '+1 Player';
+        }
+
+        if (thPlayerName) {
+            if (isShorts) {
+                thPlayerName.style.display = 'none';
+            } else {
+                thPlayerName.style.display = '';
+                thPlayerName.textContent = 'Player Name';
+            }
+        }
+        if (thPlayerNumber) {
+            thPlayerNumber.className = isShorts ? 'p-1.5' : 'p-1.5 w-16';
+        }
+        if (thPlayerSize) {
+            thPlayerSize.className = isShorts ? 'p-1.5 w-24' : 'p-1.5 w-16';
+        }
+
+        if (helpTipEl) {
+            if (isShorts) {
+                helpTipEl.innerHTML = '💡 Click the 👁️ icon on any row to preview their player number on the 3D shorts model.';
+            } else if (piece === 'jersey') {
+                helpTipEl.innerHTML = '💡 Click the 👁️ icon on any player row to preview their jersey name and number on the 3D model.';
+            } else {
+                helpTipEl.innerHTML = '💡 Click the 👁️ icon on any player row to preview their full uniform (jersey & shorts) on the 3D model.';
+            }
+        }
+
         if (!tbody) return;
 
         tbody.innerHTML = window.teamRosterList.map((item, idx) => `
             <tr class="hover:bg-slate-800/60 transition">
                 <td class="p-1.5 font-mono text-[11px] text-slate-500 font-bold">${idx + 1}</td>
+                ${!isShorts ? `
                 <td class="p-1.5">
                     <input type="text" value="${item.player_name || ''}" placeholder="Player name"
                         oninput="updateRosterItem(${idx}, 'player_name', this.value)"
                         class="w-full bg-slate-800 text-white rounded-lg px-2 py-1 text-xs border border-slate-700 outline-none focus:border-indigo-500">
                 </td>
-                <td class="p-1.5 w-16">
+                ` : ''}
+                <td class="p-1.5 ${isShorts ? '' : 'w-16'}">
                     <input type="text" value="${item.player_number || ''}" placeholder="00" maxlength="4"
                         oninput="updateRosterItem(${idx}, 'player_number', this.value)"
                         class="w-full bg-slate-800 text-white font-mono rounded-lg px-2 py-1 text-xs text-center border border-slate-700 outline-none focus:border-indigo-500">
                 </td>
-                <td class="p-1.5 w-16">
+                <td class="p-1.5 ${isShorts ? 'w-24' : 'w-16'}">
                     <select onchange="updateRosterItem(${idx}, 'size', this.value)"
                         class="w-full bg-slate-800 text-white rounded-lg px-1.5 py-1 text-xs border border-slate-700 outline-none focus:border-indigo-500">
                         <option value="XS" ${item.size === 'XS' ? 'selected' : ''}>XS</option>
@@ -2397,7 +2716,7 @@
                     </button>
                 </td>
                 <td class="p-1.5 text-right">
-                    <button type="button" onclick="removeRosterRow(${idx})" title="Remove Player"
+                    <button type="button" onclick="removeRosterRow(${idx})" title="Remove Item"
                         class="p-1 text-red-400 hover:text-red-300 rounded hover:bg-red-500/20 transition cursor-pointer">
                         &times;
                     </button>
@@ -2439,24 +2758,49 @@
     window.previewRosterPlayer = function(index) {
         const item = window.teamRosterList[index];
         if (!item) return;
+        const design = getCurrentDesign();
+        const piece = design.viewPiece || 'full';
+
+        if (piece === 'shorts') {
+            // Shorts only: update leg number
+            design.shortsNumber = item.player_number || '';
+        } else if (piece === 'jersey') {
+            // Jersey only: update jersey back name & number
+            design.backName = item.player_name || '';
+            design.number = item.player_number || '';
+        } else {
+            // Full kit: update both jersey & shorts
+            design.backName = item.player_name || '';
+            design.number = item.player_number || '';
+            design.shortsNumber = item.player_number || '';
+        }
+
         const backInput = document.getElementById('backName');
         const numInput = document.getElementById('number');
-        if (backInput) {
+        if (backInput && piece !== 'shorts') {
             backInput.value = item.player_name || '';
-            backInput.dispatchEvent(new Event('input'));
         }
         if (numInput) {
             numInput.value = item.player_number || '';
-            numInput.dispatchEvent(new Event('input'));
         }
-        if (typeof updateCanvas === 'function') updateCanvas();
-        if (typeof updateTexture === 'function') updateTexture();
+
+        // Focus camera on active piece & update render
+        if (typeof window._setActiveFocusBtn === 'function') {
+            window._setActiveFocusBtn(piece);
+        }
+        if (typeof window.applyDesign === 'function') {
+            window.applyDesign(design);
+        }
     };
 
     window.getRosterFromUI = function() {
-        return window.teamRosterList.map(item => ({
-            player_name: (item.player_name || '').trim(),
-            player_number: (item.player_number || '').trim(),
+        const design = getCurrentDesign();
+        const isShorts = (design.viewPiece || 'full') === 'shorts';
+        return window.teamRosterList.map((item, idx) => ({
+            player_name: isShorts
+                ? ((item.player_name && item.player_name.trim()) ? item.player_name.trim() : `Shorts #${item.player_number || (idx + 1)}`)
+                : ((item.player_name || '').trim() || `Player ${idx + 1}`),
+            player_number: (item.player_number || '').trim() || String(idx + 1).padStart(2, '0'),
             size: (item.size || 'M').trim().toUpperCase(),
             notes: (item.notes || '').trim()
         }));
@@ -2467,6 +2811,7 @@
             sleeveless_base: 850.0,
             tshirt_base: 950.0,
             shorts_addon: 350.0,
+            shorts_only_base: 500.0,
             finish_matte: 0.0,
             finish_satin: 0.0,
             finish_metallic: 0.0,
@@ -2493,12 +2838,28 @@
             qty = Math.max(parseInt(document.getElementById('orderQuantity').value) || 1, 1);
         }
 
+        const viewPiece = design.viewPiece || 'full';
         const jerseyType = design.jerseyType || 'sleeveless';
         const finish = design.finish || 'matte';
-        const baseUnit = (jerseyType === 'tshirt') ? (cfg.tshirt_base || 950) : (cfg.sleeveless_base || 850);
 
-        const hasShorts = (design.matchJerseyColors !== false) || !!design.shortsBaseColor;
-        const shortsUnit = hasShorts ? (cfg.shorts_addon || 350) : 0;
+        let baseUnit = 0;
+        let shortsUnit = 0;
+        let hasShorts = false;
+
+        if (viewPiece === 'shorts') {
+            baseUnit = 0;
+            shortsUnit = Math.max(0, parseFloat(cfg.shorts_only_base) || 500.0);
+            hasShorts = true;
+        } else if (viewPiece === 'jersey') {
+            baseUnit = (jerseyType === 'tshirt') ? (parseFloat(cfg.tshirt_base) || 950) : (parseFloat(cfg.sleeveless_base) || 850);
+            shortsUnit = 0;
+            hasShorts = false;
+        } else {
+            // 'full'
+            baseUnit = (jerseyType === 'tshirt') ? (parseFloat(cfg.tshirt_base) || 950) : (parseFloat(cfg.sleeveless_base) || 850);
+            shortsUnit = parseFloat(cfg.shorts_addon) || 350;
+            hasShorts = true;
+        }
 
         const fullUnit = baseUnit + shortsUnit;
 
@@ -2551,6 +2912,9 @@
             jersey_type: jerseyType,
             finish: finish,
             has_shorts: hasShorts,
+            outfit_piece: viewPiece,
+            base_unit_price: baseUnit,
+            shorts_unit_price: shortsUnit,
             quantity: qty,
             unit_price: fullUnit,
             effective_unit_price: effectiveUnitPrice,
@@ -2579,11 +2943,24 @@
         const discountPercent = document.getElementById('tierPercentLabel');
         const banner = document.getElementById('tierProgressBanner');
 
-        if (qtyLabel) qtyLabel.textContent = `${p.quantity} jersey${p.quantity > 1 ? 's' : ''}`;
+        const pieceWord = p.outfit_piece === 'shorts' ? 'shorts' : (p.outfit_piece === 'jersey' ? 'jersey' : 'full kit');
+        if (qtyLabel) qtyLabel.textContent = `${p.quantity} ${pieceWord}${p.quantity > 1 ? 's' : ''}`;
         if (subtotalEl) subtotalEl.textContent = peso(p.rawSubtotal);
         if (shippingEl) shippingEl.textContent = p.is_free_shipping ? 'FREE' : peso(p.shipping_fee);
         if (totalEl) totalEl.textContent = peso(p.total);
         if (unitPriceEl) unitPriceEl.textContent = peso(p.effective_unit_price);
+
+        // Update sidebar piece price badges
+        const cfg = window.pricingConfig || {};
+        const pFull = (parseFloat(cfg.sleeveless_base) || 850) + (parseFloat(cfg.shorts_addon) || 350);
+        const pJersey = (p.jersey_type === 'tshirt') ? (parseFloat(cfg.tshirt_base) || 950) : (parseFloat(cfg.sleeveless_base) || 850);
+        const pShorts = parseFloat(cfg.shorts_only_base) || 500;
+        const lblSideFull = document.getElementById('lblSidePriceFull');
+        const lblSideJersey = document.getElementById('lblSidePriceJersey');
+        const lblSideShorts = document.getElementById('lblSidePriceShorts');
+        if (lblSideFull) lblSideFull.textContent = `₱${pFull.toLocaleString()}`;
+        if (lblSideJersey) lblSideJersey.textContent = `₱${pJersey.toLocaleString()}`;
+        if (lblSideShorts) lblSideShorts.textContent = `₱${pShorts.toLocaleString()}`;
 
         if (discountRow && discountVal && discountPercent) {
             if (p.discount_amount > 0) {
@@ -2601,9 +2978,13 @@
                 banner.className = 'p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/50 text-xs font-bold text-emerald-300';
             } else if (p.next_tier_qty > 0) {
                 const unlocksFree = !p.is_free_shipping && (p.quantity + p.next_tier_qty >= 10);
-                banner.textContent = `Add ${p.next_tier_qty} more jersey${p.next_tier_qty > 1 ? 's' : ''} to unlock ${Math.round(p.next_tier_rate * 100)}% discount${unlocksFree ? ' and FREE shipping' : ''}!`;
+                banner.textContent = `Add ${p.next_tier_qty} more piece${p.next_tier_qty > 1 ? 's' : ''} to unlock ${Math.round(p.next_tier_rate * 100)}% discount${unlocksFree ? ' and FREE shipping' : ''}!`;
                 banner.className = 'p-2.5 rounded-xl bg-indigo-950/70 border border-indigo-600/40 text-xs font-bold text-indigo-200';
             }
+        }
+
+        if (typeof window.syncModalPricing === 'function') {
+            window.syncModalPricing();
         }
     };
 
@@ -2613,6 +2994,9 @@
             if (res.ok) {
                 const raw = await res.json();
                 window.pricingConfig = raw.pricing || raw;
+                if (typeof window.syncModalPricing === 'function') {
+                    window.syncModalPricing();
+                }
                 updatePrice();
             }
         } catch (e) {
@@ -2668,6 +3052,7 @@
         prefillShippingDetails();
         loadPricingConfig();
         updatePrice();
+        if (typeof renderTeamRosterUI === 'function') renderTeamRosterUI();
         document.getElementById('orderModal').style.display = 'flex';
         const mapLat = Number(document.getElementById('shippingLatitude').value);
         const mapLng = Number(document.getElementById('shippingLongitude').value);
@@ -2767,6 +3152,7 @@
                     pattern: context.design.pattern,
                     order_type: context.order_type,
                     jersey_type: context.jersey_type,
+                    outfit_piece: context.outfit_piece || 'full',
                     finish: context.finish,
                     has_shorts: context.has_shorts,
                     size: context.size,
@@ -2777,7 +3163,7 @@
                     shipping_fee: context.shipping_fee,
                     roster: context.roster,
                     ...context.shipping,
-                    notes: `OrderType: ${context.order_type} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
+                    notes: `OrderType: ${context.order_type} | Piece: ${context.outfit_piece === 'shorts' ? 'Shorts Only' : (context.outfit_piece === 'jersey' ? 'Jersey Only' : 'Full Kit')} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
                 })
             });
 

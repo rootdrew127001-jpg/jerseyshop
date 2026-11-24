@@ -21,7 +21,7 @@
     <script>
         ModelyxSession.guard({ requireManager: true });
     </script>
-    <script src="/static/js/orderPreview.js?v=2.7"></script>
+    <script src="/static/js/orderPreview.js?v=2.8"></script>
     <script src="/static/js/adminNav.js?v=2.2"></script>
     <script src="/static/js/deliveryTracker.js?v=3.3"></script>
 </head>
@@ -268,6 +268,10 @@
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Shorts / Full Kit Add-on (₱)</label>
                             <input id="cfg_shorts_addon" type="number" step="10" min="0" oninput="if(parseFloat(this.value)<0)this.value=0;" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Shorts Only Standalone (₱)</label>
+                            <input id="cfg_shorts_only_base" type="number" step="10" min="0" oninput="if(parseFloat(this.value)<0)this.value=0;" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500">
                         </div>
                     </div>
                 </div>
@@ -1067,6 +1071,7 @@
                 if ($('cfg_sleeveless_base')) $('cfg_sleeveless_base').value = data.sleeveless_base ?? 850;
                 if ($('cfg_tshirt_base')) $('cfg_tshirt_base').value = data.tshirt_base ?? 950;
                 if ($('cfg_shorts_addon')) $('cfg_shorts_addon').value = data.shorts_addon ?? 350;
+                if ($('cfg_shorts_only_base')) $('cfg_shorts_only_base').value = data.shorts_only_base ?? 500;
                 if ($('cfg_tier_1_min')) $('cfg_tier_1_min').value = data.tier_1_min ?? 5;
                 if ($('cfg_tier_1_discount')) $('cfg_tier_1_discount').value = parsePercent(data.tier_1_discount ?? 8);
                 if ($('cfg_tier_2_min')) $('cfg_tier_2_min').value = data.tier_2_min ?? 12;
@@ -1093,6 +1098,7 @@
                     sleeveless_base: Math.max(0, parseFloat($('cfg_sleeveless_base').value) || 0),
                     tshirt_base: Math.max(0, parseFloat($('cfg_tshirt_base').value) || 0),
                     shorts_addon: Math.max(0, parseFloat($('cfg_shorts_addon').value) || 0),
+                    shorts_only_base: Math.max(0, parseFloat($('cfg_shorts_only_base')?.value) || 500),
                     finish_satin: 0,
                     finish_metallic: 0,
                     finish_carbon: 0,

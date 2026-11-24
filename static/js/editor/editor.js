@@ -1087,9 +1087,40 @@ function bindControls() {
                 }
             }
         });
+
+        // Sync sidebar piece selector buttons
+        const sideBtnPieceFull = document.getElementById('sideBtnPieceFull');
+        const sideBtnPieceJersey = document.getElementById('sideBtnPieceJersey');
+        const sideBtnPieceShorts = document.getElementById('sideBtnPieceShorts');
+        const lblOutfitPiece = document.getElementById('lblOutfitPiece');
+
+        [
+            { btn: sideBtnPieceFull, id: 'full' },
+            { btn: sideBtnPieceJersey, id: 'jersey' },
+            { btn: sideBtnPieceShorts, id: 'shorts' }
+        ].forEach(({ btn, id }) => {
+            if (btn) {
+                if (piece === id) {
+                    btn.className = 'flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
+                } else {
+                    btn.className = 'flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
+                }
+            }
+        });
+
+        if (lblOutfitPiece) {
+            lblOutfitPiece.textContent = (piece === 'shorts') ? 'Shorts Only' : ((piece === 'jersey') ? 'Jersey Only' : 'Full Kit');
+        }
+
         setActiveFocusBtn(piece);
         setCameraFocus(piece);
         applyDesign(currentDesign);
+        if (typeof window.updatePrice === 'function') {
+            window.updatePrice();
+        }
+        if (typeof window.renderTeamRosterUI === 'function') {
+            window.renderTeamRosterUI();
+        }
     }
     window._updatePieceUI = updatePieceUI;
 
@@ -1112,6 +1143,13 @@ function bindControls() {
     if (btnPieceFull) btnPieceFull.addEventListener('click', () => updatePieceUI('full'));
     if (btnPieceJersey) btnPieceJersey.addEventListener('click', () => updatePieceUI('jersey'));
     if (btnPieceShorts) btnPieceShorts.addEventListener('click', () => updatePieceUI('shorts'));
+
+    const sideBtnPieceFull = document.getElementById('sideBtnPieceFull');
+    const sideBtnPieceJersey = document.getElementById('sideBtnPieceJersey');
+    const sideBtnPieceShorts = document.getElementById('sideBtnPieceShorts');
+    if (sideBtnPieceFull) sideBtnPieceFull.addEventListener('click', () => updatePieceUI('full'));
+    if (sideBtnPieceJersey) sideBtnPieceJersey.addEventListener('click', () => updatePieceUI('jersey'));
+    if (sideBtnPieceShorts) sideBtnPieceShorts.addEventListener('click', () => updatePieceUI('shorts'));
 
     // Shorts Customization Controls
     const cbMatchJersey = document.getElementById('matchJerseyColors');
@@ -1600,6 +1638,27 @@ function syncUI(design) {
             }
         }
     });
+
+    const sideBtnPieceFull = document.getElementById('sideBtnPieceFull');
+    const sideBtnPieceJersey = document.getElementById('sideBtnPieceJersey');
+    const sideBtnPieceShorts = document.getElementById('sideBtnPieceShorts');
+    const lblOutfitPiece = document.getElementById('lblOutfitPiece');
+    [
+        { btn: sideBtnPieceFull, id: 'full' },
+        { btn: sideBtnPieceJersey, id: 'jersey' },
+        { btn: sideBtnPieceShorts, id: 'shorts' }
+    ].forEach(({ btn, id }) => {
+        if (btn) {
+            if (activePiece === id) {
+                btn.className = 'flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
+            } else {
+                btn.className = 'flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
+            }
+        }
+    });
+    if (lblOutfitPiece) {
+        lblOutfitPiece.textContent = (activePiece === 'shorts') ? 'Shorts Only' : ((activePiece === 'jersey') ? 'Jersey Only' : 'Full Kit');
+    }
 }
 
 function syncScannedColorUI() {

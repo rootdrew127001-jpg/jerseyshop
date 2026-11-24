@@ -15,12 +15,14 @@ def place_order(db: Session, user_id: int, payload: OrderCreate):
     
     qty = len(roster_list) if (is_team_order and len(roster_list) > 0) else max(int(payload.quantity or 1), 1)
     
+    piece = (getattr(payload, 'outfit_piece', None) or ('shorts' if payload.jersey_type == 'shorts' else ('full' if payload.has_shorts else 'jersey'))).lower()
     breakdown = pricing_service.calculate_order_pricing(
         jersey_type=payload.jersey_type or "sleeveless",
         finish=payload.finish or "matte",
         has_shorts=bool(payload.has_shorts),
         quantity=qty,
-        pricing=pricing
+        pricing=pricing,
+        outfit_piece=piece
     )
     
     roster_json = json.dumps([item.dict() for item in roster_list]) if roster_list else None

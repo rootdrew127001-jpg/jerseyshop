@@ -56,8 +56,30 @@ window.OrderPreview = (function () {
             shortsTextY: 320,
             shortsTextSize: 32,
             userNotes: '',
+            piece: 'full',
             rawNotes: notesString || ''
         };
+
+        let detectedPiece = 'full';
+        if (order && order.outfit_piece) {
+            detectedPiece = String(order.outfit_piece).toLowerCase();
+        } else if (order && order.pricing_breakdown) {
+            try {
+                const bd = typeof order.pricing_breakdown === 'string' ? JSON.parse(order.pricing_breakdown) : order.pricing_breakdown;
+                if (bd && bd.outfit_piece) detectedPiece = String(bd.outfit_piece).toLowerCase();
+            } catch (e) {}
+        }
+        const pieceMatch = (notesString || '').match(/Piece:\s*(Full Kit|Jersey Only|Shorts Only|full|jersey|shorts)/i);
+        if (pieceMatch) {
+            const raw = pieceMatch[1].toLowerCase();
+            if (raw.includes('short')) detectedPiece = 'shorts';
+            else if (raw.includes('jersey') || raw.includes('top')) detectedPiece = 'jersey';
+            else detectedPiece = 'full';
+        }
+        if (detectedPiece.includes('short')) detectedPiece = 'shorts';
+        else if (detectedPiece.includes('jersey') || detectedPiece.includes('top')) detectedPiece = 'jersey';
+        else detectedPiece = 'full';
+        defaults.piece = detectedPiece;
 
         if (!notesString) return defaults;
 
@@ -1150,11 +1172,130 @@ window.OrderPreview = (function () {
     function renderOrderPreviewCardHTML(order, prefix = 'ord') {
         const specs = parseOrderNotes(order.notes, order);
         ordersCache[order.id] = order;
+        const orderedPiece = specs.piece || 'full';
         const pieceKey = `${prefix}-${order.id}`;
-        if (!ordersPieceCache[pieceKey]) {
+
+        // Lock to ordered piece if shorts or jersey
+        if (orderedPiece === 'shorts') {
+            ordersPieceCache[pieceKey] = 'shorts';
+        } else if (orderedPiece === 'jersey') {
+            ordersPieceCache[pieceKey] = 'jersey';
+        } else if (!ordersPieceCache[pieceKey]) {
             ordersPieceCache[pieceKey] = 'full';
         }
         const currentPiece = ordersPieceCache[pieceKey];
+
+        let pieceSelectorHTML = '';
+        if (orderedPiece === 'shorts') {
+            pieceSelectorHTML = `
+                <div class="flex items-center gap-1.5 bg-indigo-950/80 border border-indigo-500/40 rounded-xl px-3 py-1 shadow-inner">
+                    <span class="text-sm">🩳</span>
+                    <span class="text-xs font-black text-indigo-300 uppercase tracking-wider">Shorts Only</span>
+                </div>
+            `;
+        } else if (orderedPiece === 'jersey') {
+            pieceSelectorHTML = `
+                <div class="flex items-center gap-1.5 bg-indigo-950/80 border border-indigo-500/40 rounded-xl px-3 py-1 shadow-inner">
+                    <span class="text-sm">🎽</span>
+                    <span class="text-xs font-black text-indigo-300 uppercase tracking-wider">Jersey Only</span>
+                </div>
+            `;
+        } else {
+            pieceSelectorHTML = `
+                <div id="piece-selector-${prefix}-${order.id}" class="flex items-center bg-slate-900 rounded-xl p-0.5 border border-slate-800 text-[11px] font-bold">
+                    <button type="button" onclick="OrderPreview.switchPiece('${order.id}', 'full', '${prefix}')" id="btn-piece-full-${prefix}-${order.id}" class="px-2.5 py-1 rounded-lg ${currentPiece === 'full' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'} transition cursor-pointer">Full Kit</button>
+                    <button type="button" onclick="OrderPreview.switchPiece('${order.id}', 'jersey', '${prefix}')" id="btn-piece-jersey-${prefix}-${order.id}" class="px-2.5 py-1 rounded-lg ${currentPiece === 'jersey' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'} transition cursor-pointer">Jersey</button>
+                    <button type="button" onclick="OrderPreview.switchPiece('${order.id}', 'shorts', '${prefix}')" id="btn-piece-shorts-${prefix}-${order.id}" class="px-2.5 py-1 rounded-lg ${currentPiece === 'shorts' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'} transition cursor-pointer">Shorts</button>
+                </div>
+            `;
+        }
+
+        const showJerseySpecs = orderedPiece !== 'shorts';
+        const showShortsSpecs = orderedPiece !== 'jersey';
+
+        const jerseySpecsHTML = showJerseySpecs ? `
+                <!-- Jersey Print & Placement Customization -->
+                <div class="bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 space-y-2 text-xs">
+                    <p class="text-[10px] font-black uppercase text-indigo-400 tracking-wider">🎽 Jersey Print &amp; Placement Customization</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Front Text:</span>
+                            <p class="font-bold text-white">${specs.showFrontText && specs.frontText ? `"${specs.frontText}" <span class="text-emerald-400 text-[10px]">(Show)</span>` : '<span class="text-slate-500">None</span>'}</p>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Back Name:</span>
+                            <p class="font-bold text-white">${specs.showBackText && specs.backName ? `"${specs.backName}" <span class="text-emerald-400 text-[10px]">(Show)</span>` : '<span class="text-slate-500">None</span>'}</p>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Player Number:</span>
+                            <p class="font-bold text-white">#${specs.number || '00'} <span class="text-slate-400 text-[10px]">(F:${specs.showFrontNumber ? 'Yes' : 'No'}, B:${specs.showBackNumber ? 'Yes' : 'No'})</span></p>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Sponsor / Logo:</span>
+                            <p class="font-bold text-white">${specs.showSponsor && specs.sponsorText && specs.sponsorText !== 'None' ? `"${specs.sponsorText}"` : 'Sponsor: None'} · <span class="capitalize">${specs.logo && specs.logo !== 'none' ? specs.logo : 'No Logo'}</span></p>
+                        </div>
+                    </div>
+                </div>
+        ` : '';
+
+        const shortsSpecsHTML = showShortsSpecs ? `
+                <!-- Shorts & Leg Customization -->
+                <div class="bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 space-y-2 text-xs">
+                    <p class="text-[10px] font-black uppercase text-indigo-400 tracking-wider">🩳 Shorts &amp; Leg Customization</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Shorts Colors:</span>
+                            <p class="font-bold text-white">${specs.matchJerseyColors !== false ? '<span class="text-emerald-400">Matching Jersey Kit</span>' : `Custom (${specs.shortsBaseColor || specs.baseColor})`}</p>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Leg Crest Badge:</span>
+                            <p class="font-bold text-white">${specs.showShortsLogo !== false && specs.logo !== 'none' ? `<span class="capitalize">${specs.logo}</span> <span class="text-indigo-400 text-[10px]">(${specs.shortsLogoSize || 46}px)</span>` : '<span class="text-slate-500">None</span>'}</p>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Leg Player Number:</span>
+                            <p class="font-bold text-white">${specs.showShortsNumber !== false ? `#${specs.number || '00'} <span class="text-indigo-400 text-[10px]">(${specs.shortsNumberSize || 54}px)</span>` : '<span class="text-slate-500">None</span>'}</p>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 text-[11px]">Shorts Wordmark / Text:</span>
+                            <p class="font-bold text-white">${specs.showShortsText && specs.shortsText ? `"${specs.shortsText}" <span class="text-indigo-400 text-[10px]">(${specs.shortsTextSize || 32}px)</span>` : '<span class="text-slate-500">None</span>'}</p>
+                        </div>
+                    </div>
+                </div>
+        ` : '';
+
+        let coordsHTML = '';
+        if (orderedPiece === 'shorts') {
+            coordsHTML = `
+                <span><strong class="text-indigo-300">Shorts-Num:</strong> (${specs.shortsNumberX ?? 127}, ${specs.shortsNumberY ?? 385})</span>
+                <span><strong class="text-indigo-300">Shorts-Logo:</strong> (${specs.shortsLogoX ?? 385}, ${specs.shortsLogoY ?? 385})</span>
+                ${specs.showShortsText && specs.shortsText ? `<span><strong class="text-indigo-300">Shorts-Text:</strong> (${specs.shortsTextX ?? 385}, ${specs.shortsTextY ?? 320})</span>` : ''}
+            `;
+        } else if (orderedPiece === 'jersey') {
+            coordsHTML = `
+                <span><strong class="text-slate-300">Num Size:</strong> F-${specs.frontNumberSize}px / B-${specs.backNumberSize}px</span>
+                <span><strong class="text-slate-300">Outline:</strong> ${specs.outlineWeight}px</span>
+                <span><strong class="text-slate-300">F-Team:</strong> (${specs.teamX}, ${specs.teamY})</span>
+                <span><strong class="text-slate-300">F-Logo:</strong> (${specs.logoX}, ${specs.logoY})</span>
+                <span><strong class="text-slate-300">F-Sponsor:</strong> (${specs.sponsorX}, ${specs.sponsorY})</span>
+                <span><strong class="text-slate-300">F-Num:</strong> (${specs.numberX}, ${specs.numberY})</span>
+                <span><strong class="text-slate-300">B-Name:</strong> (${specs.backNameX}, ${specs.backNameY})</span>
+                <span><strong class="text-slate-300">B-Num:</strong> (${specs.backNumberX}, ${specs.backNumberY})</span>
+            `;
+        } else {
+            coordsHTML = `
+                <span><strong class="text-slate-300">Num Size:</strong> F-${specs.frontNumberSize}px / B-${specs.backNumberSize}px</span>
+                <span><strong class="text-slate-300">Outline:</strong> ${specs.outlineWeight}px</span>
+                <span><strong class="text-slate-300">F-Team:</strong> (${specs.teamX}, ${specs.teamY})</span>
+                <span><strong class="text-slate-300">F-Logo:</strong> (${specs.logoX}, ${specs.logoY})</span>
+                <span><strong class="text-slate-300">F-Sponsor:</strong> (${specs.sponsorX}, ${specs.sponsorY})</span>
+                <span><strong class="text-slate-300">F-Num:</strong> (${specs.numberX}, ${specs.numberY})</span>
+                <span><strong class="text-slate-300">B-Name:</strong> (${specs.backNameX}, ${specs.backNameY})</span>
+                <span><strong class="text-slate-300">B-Num:</strong> (${specs.backNumberX}, ${specs.backNumberY})</span>
+                <span><strong class="text-indigo-300">Shorts-Num:</strong> (${specs.shortsNumberX ?? 127}, ${specs.shortsNumberY ?? 385})</span>
+                <span><strong class="text-indigo-300">Shorts-Logo:</strong> (${specs.shortsLogoX ?? 385}, ${specs.shortsLogoY ?? 385})</span>
+                ${specs.showShortsText && specs.shortsText ? `<span><strong class="text-indigo-300">Shorts-Text:</strong> (${specs.shortsTextX ?? 385}, ${specs.shortsTextY ?? 320})</span>` : ''}
+            `;
+        }
 
         return `
         <div class="order-preview-card bg-[#070b14] border border-slate-800 rounded-3xl p-5 shadow-2xl my-2 text-white font-sans">
@@ -1168,12 +1309,8 @@ window.OrderPreview = (function () {
                         : '<span class="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/40 flex items-center gap-1 shadow-sm shadow-indigo-500/20">👨 Men\'s Fit</span>'}
                 </div>
                 <div class="flex items-center gap-2">
-                    <!-- Piece Toggle Buttons -->
-                    <div id="piece-selector-${prefix}-${order.id}" class="flex items-center bg-slate-900 rounded-xl p-0.5 border border-slate-800 text-[11px] font-bold">
-                        <button type="button" onclick="OrderPreview.switchPiece('${order.id}', 'full', '${prefix}')" id="btn-piece-full-${prefix}-${order.id}" class="px-2.5 py-1 rounded-lg ${currentPiece === 'full' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'} transition cursor-pointer">Full Kit</button>
-                        <button type="button" onclick="OrderPreview.switchPiece('${order.id}', 'jersey', '${prefix}')" id="btn-piece-jersey-${prefix}-${order.id}" class="px-2.5 py-1 rounded-lg ${currentPiece === 'jersey' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'} transition cursor-pointer">Jersey</button>
-                        <button type="button" onclick="OrderPreview.switchPiece('${order.id}', 'shorts', '${prefix}')" id="btn-piece-shorts-${prefix}-${order.id}" class="px-2.5 py-1 rounded-lg ${currentPiece === 'shorts' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'} transition cursor-pointer">Shorts</button>
-                    </div>
+                    <!-- Piece Indicator / Selector -->
+                    ${pieceSelectorHTML}
 
                     <button onclick="OrderPreview.toggleSpecs('specs-body-${prefix}-${order.id}', this)" class="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1 bg-slate-900/80 px-2.5 py-1 rounded-xl border border-slate-800 cursor-pointer">
                         <span>Hide Specs</span> ⚙️
@@ -1247,65 +1384,13 @@ window.OrderPreview = (function () {
                     </div>
                 </div>
 
-                <!-- Jersey Print & Placement Customization -->
-                <div class="bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 space-y-2 text-xs">
-                    <p class="text-[10px] font-black uppercase text-indigo-400 tracking-wider">🎽 Jersey Print &amp; Placement Customization</p>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Front Text:</span>
-                            <p class="font-bold text-white">${specs.showFrontText && specs.frontText ? `"${specs.frontText}" <span class="text-emerald-400 text-[10px]">(Show)</span>` : '<span class="text-slate-500">None</span>'}</p>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Back Name:</span>
-                            <p class="font-bold text-white">${specs.showBackText && specs.backName ? `"${specs.backName}" <span class="text-emerald-400 text-[10px]">(Show)</span>` : '<span class="text-slate-500">None</span>'}</p>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Player Number:</span>
-                            <p class="font-bold text-white">#${specs.number || '00'} <span class="text-slate-400 text-[10px]">(F:${specs.showFrontNumber ? 'Yes' : 'No'}, B:${specs.showBackNumber ? 'Yes' : 'No'})</span></p>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Sponsor / Logo:</span>
-                            <p class="font-bold text-white">${specs.showSponsor && specs.sponsorText && specs.sponsorText !== 'None' ? `"${specs.sponsorText}"` : 'Sponsor: None'} · <span class="capitalize">${specs.logo && specs.logo !== 'none' ? specs.logo : 'No Logo'}</span></p>
-                        </div>
-                    </div>
-                </div>
+                ${jerseySpecsHTML}
 
-                <!-- Shorts & Leg Customization -->
-                <div class="bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 space-y-2 text-xs">
-                    <p class="text-[10px] font-black uppercase text-indigo-400 tracking-wider">🩳 Shorts &amp; Leg Customization</p>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Shorts Colors:</span>
-                            <p class="font-bold text-white">${specs.matchJerseyColors !== false ? '<span class="text-emerald-400">Matching Jersey Kit</span>' : `Custom (${specs.shortsBaseColor || specs.baseColor})`}</p>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Leg Crest Badge:</span>
-                            <p class="font-bold text-white">${specs.showShortsLogo !== false && specs.logo !== 'none' ? `<span class="capitalize">${specs.logo}</span> <span class="text-indigo-400 text-[10px]">(${specs.shortsLogoSize || 46}px)</span>` : '<span class="text-slate-500">None</span>'}</p>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Leg Player Number:</span>
-                            <p class="font-bold text-white">${specs.showShortsNumber !== false ? `#${specs.number || '00'} <span class="text-indigo-400 text-[10px]">(${specs.shortsNumberSize || 54}px)</span>` : '<span class="text-slate-500">None</span>'}</p>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 text-[11px]">Shorts Wordmark / Text:</span>
-                            <p class="font-bold text-white">${specs.showShortsText && specs.shortsText ? `"${specs.shortsText}" <span class="text-indigo-400 text-[10px]">(${specs.shortsTextSize || 32}px)</span>` : '<span class="text-slate-500">None</span>'}</p>
-                        </div>
-                    </div>
-                </div>
+                ${shortsSpecsHTML}
 
                 <!-- Detailed Coordinates Bar -->
                 <div class="bg-slate-950/70 p-2.5 rounded-xl border border-slate-800 text-[11px] text-slate-400 font-mono flex flex-wrap gap-y-1 gap-x-3">
-                    <span><strong class="text-slate-300">Num Size:</strong> F-${specs.frontNumberSize}px / B-${specs.backNumberSize}px</span>
-                    <span><strong class="text-slate-300">Outline:</strong> ${specs.outlineWeight}px</span>
-                    <span><strong class="text-slate-300">F-Team:</strong> (${specs.teamX}, ${specs.teamY})</span>
-                    <span><strong class="text-slate-300">F-Logo:</strong> (${specs.logoX}, ${specs.logoY})</span>
-                    <span><strong class="text-slate-300">F-Sponsor:</strong> (${specs.sponsorX}, ${specs.sponsorY})</span>
-                    <span><strong class="text-slate-300">F-Num:</strong> (${specs.numberX}, ${specs.numberY})</span>
-                    <span><strong class="text-slate-300">B-Name:</strong> (${specs.backNameX}, ${specs.backNameY})</span>
-                    <span><strong class="text-slate-300">B-Num:</strong> (${specs.backNumberX}, ${specs.backNumberY})</span>
-                    <span><strong class="text-indigo-300">Shorts-Num:</strong> (${specs.shortsNumberX ?? 127}, ${specs.shortsNumberY ?? 385})</span>
-                    <span><strong class="text-indigo-300">Shorts-Logo:</strong> (${specs.shortsLogoX ?? 385}, ${specs.shortsLogoY ?? 385})</span>
-                    ${specs.showShortsText && specs.shortsText ? `<span><strong class="text-indigo-300">Shorts-Text:</strong> (${specs.shortsTextX ?? 385}, ${specs.shortsTextY ?? 320})</span>` : ''}
+                    ${coordsHTML}
                 </div>
 
                 ${specs.userNotes ? `
@@ -1322,12 +1407,12 @@ window.OrderPreview = (function () {
     function initOrderCanvases(order, prefix = 'ord') {
         if (!order) return;
         ordersCache[order.id] = order;
+        const specs = parseOrderNotes(order.notes, order);
         const pieceKey = `${prefix}-${order.id}`;
         if (!ordersPieceCache[pieceKey]) {
-            ordersPieceCache[pieceKey] = 'full';
+            ordersPieceCache[pieceKey] = specs.piece || 'full';
         }
         const currentPiece = ordersPieceCache[pieceKey];
-        const specs = parseOrderNotes(order.notes, order);
         const frontCanvas = document.getElementById(`${prefix}-canvas-front-${order.id}`);
         const backCanvas = document.getElementById(`${prefix}-canvas-back-${order.id}`);
 
@@ -1338,9 +1423,15 @@ window.OrderPreview = (function () {
     function switchPiece(orderId, piece, prefix = 'ord') {
         const order = ordersCache[orderId];
         if (!order) return;
+        const specs = parseOrderNotes(order.notes, order);
+        const orderedPiece = specs.piece || 'full';
+
+        // Guard: Prevent switching to non-ordered pieces
+        if (orderedPiece === 'shorts' && piece !== 'shorts') return;
+        if (orderedPiece === 'jersey' && piece !== 'jersey') return;
+
         ordersPieceCache[`${prefix}-${orderId}`] = piece;
 
-        const specs = parseOrderNotes(order.notes, order);
         const frontCanvas = document.getElementById(`${prefix}-canvas-front-${orderId}`);
         const backCanvas = document.getElementById(`${prefix}-canvas-back-${orderId}`);
 
@@ -1378,7 +1469,8 @@ window.OrderPreview = (function () {
             const canvas = document.getElementById(`${prefix}-${order.id}`);
             if (canvas) {
                 const specs = parseOrderNotes(order.notes, order);
-                renderView2D(canvas, specs, false, 'full');
+                const thumbPiece = specs.piece || 'full';
+                renderView2D(canvas, specs, false, thumbPiece);
             }
         });
     }
