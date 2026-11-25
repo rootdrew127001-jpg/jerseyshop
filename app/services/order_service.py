@@ -253,10 +253,19 @@ def cancel_order_by_customer(db: Session, order_id: int, user_id: int, reason: s
     if order.status != "Pending Review":
         return None, "Only pending orders can be cancelled"
 
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        return None, "Cancellation reason is required"
+    if len(clean_reason) < 3:
+        return None, "Cancellation reason must be at least 3 characters"
+    if len(clean_reason) > 1000:
+        return None, "Cancellation reason must be 1000 characters or fewer"
+
     order.status = "Cancelled"
     order.is_deleted = 0
+    order.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     order.cancelled_by_role = "Customer"
-    order.cancelled_reason = f"Customer: {reason}" if reason else "Cancelled by customer"
+    order.cancelled_reason = clean_reason if clean_reason.startswith("Customer:") else f"Customer: {clean_reason}"
     db.commit()
     db.refresh(order)
 
@@ -278,6 +287,14 @@ def cancel_order_by_customer(db: Session, order_id: int, user_id: int, reason: s
     return order, None
 
 def cancel_order_by_admin(db: Session, order_id: int, admin_id: int, reason: str = None):
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        return None, "Rejection reason is required"
+    if len(clean_reason) < 3:
+        return None, "Rejection reason must be at least 3 characters"
+    if len(clean_reason) > 1000:
+        return None, "Rejection reason must be 1000 characters or fewer"
+
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         return None, "Order not found"
@@ -285,6 +302,8 @@ def cancel_order_by_admin(db: Session, order_id: int, admin_id: int, reason: str
         return None, "Completed orders cannot be cancelled"
     if order.status == "Cancelled":
         return None, "Order already cancelled"
+    if order.status != "Pending Review":
+        return None, f"Only 'Pending Review' orders can be rejected. This order is already '{order.status}'."
 
     order.status = "Cancelled"
     order.is_deleted = 0
@@ -295,12 +314,10 @@ def cancel_order_by_admin(db: Session, order_id: int, admin_id: int, reason: str
     actor_display = f"{admin_user.name} ({actor_role})" if (admin_user and admin_user.name) else actor_role
     order.cancelled_by_role = actor_role
     order.deleted_by = actor_display
-    if reason and (reason.startswith("Admin:") or reason.startswith("Admin Rejected:") or reason.startswith("Owner:") or reason.startswith("Owner Rejected:") or reason.startswith("Cancelled by")):
-        order.cancelled_reason = reason
-    elif reason:
-        order.cancelled_reason = f"{actor_role} Rejected: {reason}"
+    if clean_reason.startswith("Admin:") or clean_reason.startswith("Admin Rejected:") or clean_reason.startswith("Owner:") or clean_reason.startswith("Owner Rejected:") or clean_reason.startswith("Cancelled by"):
+        order.cancelled_reason = clean_reason
     else:
-        order.cancelled_reason = f"Rejected by {actor_role.lower()}"
+        order.cancelled_reason = f"{actor_role} Rejected: {clean_reason}"
     db.commit()
     db.refresh(order)
 
@@ -313,7 +330,7 @@ def cancel_order_by_admin(db: Session, order_id: int, admin_id: int, reason: str
     notification_service.create_notification(
         db, admin_id,
         "Order Rejected",
-        f"You rejected order #{order.id} ({order.team_name} #{order.player_number})."
+        f"You rejected order #{order.id} ({order.team_name} #{order.player_number}). Reason: {order.cancelled_reason}"
     )
 
     return order, None

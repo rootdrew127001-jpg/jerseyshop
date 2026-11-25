@@ -110,8 +110,13 @@ def cancel_order(
         db, order_id, current_user["id"], payload.reason
     )
     if error:
-        raise HTTPException(status_code=400, detail=error)
-    return {"message": "Order cancelled", "order_id": order.id}
+        status_code = 404 if error == "Order not found" else 400
+        raise HTTPException(status_code=status_code, detail=error)
+    return {
+        "message": "Order cancelled",
+        "order_id": order.id,
+        "cancelled_reason": order.cancelled_reason,
+    }
 
 @router.post("/{order_id}/admin-cancel")
 def admin_cancel_order(
@@ -120,9 +125,16 @@ def admin_cancel_order(
     db: Session = Depends(get_db),
     current_user = Depends(require_admin)
 ):
+    if not payload.reason or not payload.reason.strip():
+        raise HTTPException(status_code=400, detail="Rejection reason is required")
     order, error = order_service.cancel_order_by_admin(
         db, order_id, current_user["id"], payload.reason
     )
     if error:
-        raise HTTPException(status_code=400, detail=error)
-    return {"message": "Order cancelled by admin", "order_id": order.id}
+        status_code = 404 if error == "Order not found" else 400
+        raise HTTPException(status_code=status_code, detail=error)
+    return {
+        "message": "Order rejected by admin",
+        "order_id": order.id,
+        "cancelled_reason": order.cancelled_reason,
+    }

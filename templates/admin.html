@@ -409,6 +409,10 @@
                             <option value="Ready to Ship">📦 Ready to Ship</option>
                             <option value="Completed">✅ Completed</option>
                         </select>
+                        <button type="button" id="btnDesignModalReject" onclick="openRejectModal(activeDesignModalOrderId)"
+                            class="text-xs font-bold bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-1.5 rounded-xl transition cursor-pointer items-center gap-1">
+                            <span>Reject</span>
+                        </button>
                         <button onclick="closeDesignModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 font-bold text-lg flex items-center justify-center cursor-pointer transition">&times;</button>
                     </div>
                 </div>
@@ -416,6 +420,58 @@
                 <div class="flex justify-between items-center pt-4 mt-3 border-t text-xs text-slate-500">
                     <span id="designModalAddress">-</span>
                     <button onclick="closeDesignModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2 rounded-xl font-bold cursor-pointer transition">Close</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mandatory Rejection Reason Modal (Item #2) -->
+        <div id="rejectOrderModal" style="display:none"
+            onclick="if(event.target===this) closeRejectModal()"
+            class="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+                <div class="flex justify-between items-start gap-4 pb-3 border-b border-slate-100">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="rejectModalOrderId" class="text-xs font-mono font-bold px-2 py-0.5 rounded-md badge-status-cancelled">#0</span>
+                            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full badge-status-cancelled">Action Required</span>
+                        </div>
+                        <h3 class="text-xl font-black text-slate-900 mt-1.5">Reject Order</h3>
+                        <p id="rejectModalOrderSummary" class="text-xs text-slate-500 mt-0.5">-</p>
+                    </div>
+                    <button type="button" onclick="closeRejectModal()"
+                        class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 font-bold text-lg flex items-center justify-center cursor-pointer transition">&times;</button>
+                </div>
+
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="rejectReasonInput" class="text-xs font-bold text-slate-700">
+                            Rejection Reason <span class="text-red-500">*</span>
+                        </label>
+                        <span id="rejectReasonCount" class="text-[11px] text-slate-400 font-mono">0 / 1000</span>
+                    </div>
+                    <textarea id="rejectReasonInput" rows="5" maxlength="1000"
+                        oninput="validateRejectReasonInput()"
+                        placeholder="Enter the exact reason for rejecting this order (required & visible to customer, up to 1000 characters)..."
+                        class="w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-red-500 resize-y transition"></textarea>
+                    <p id="rejectReasonError" class="text-xs font-bold text-red-500 hidden">
+                        A rejection reason (at least 3 characters) is required before rejecting an order.
+                    </p>
+                </div>
+
+                <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-xs text-amber-600 dark:text-amber-300 flex items-start gap-2">
+                    <span>⚠️</span>
+                    <span>Rejecting cancels this order, notifies the customer with your exact explanation, and moves it to <strong>Cancelled Orders</strong>.</span>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeRejectModal()"
+                        class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition">
+                        Keep Order
+                    </button>
+                    <button type="button" id="btnConfirmRejectOrder" onclick="submitRejectOrder()" disabled
+                        class="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition opacity-50 cursor-not-allowed">
+                        Confirm Rejection
+                    </button>
                 </div>
             </div>
         </div>
@@ -485,6 +541,10 @@
             $('designModalSub').textContent = `Customer: ${order.user?.name || 'Unknown'} (${order.user?.email || '-'}) • ${order.quantity || 1} pc${Number(order.quantity || 1) > 1 ? 's' : ''}`;
             const statusSel = $('designModalStatusSelect');
             if (statusSel) statusSel.value = order.status || 'Pending Review';
+            const rejectBtn = $('btnDesignModalReject');
+            if (rejectBtn) {
+                rejectBtn.style.display = (order.status === 'Pending Review') ? 'inline-flex' : 'none';
+            }
             const addr = [order.shipping_address, order.shipping_city, order.shipping_state].filter(Boolean).join(', ');
             $('designModalAddress').textContent = addr ? `Ship To: ${order.shipping_name || order.user?.name || ''} — ${addr}` : '';
 
@@ -503,11 +563,19 @@
 
         window.updateOrderFromModal = async function(newStatus) {
             if (!activeDesignModalOrderId) return;
-            await updateOrder(activeDesignModalOrderId, newStatus);
+            const ok = await updateOrder(activeDesignModalOrderId, newStatus);
+            const rejectBtn = $('btnDesignModalReject');
+            if (ok && rejectBtn) {
+                rejectBtn.style.display = (newStatus === 'Pending Review') ? 'inline-flex' : 'none';
+            }
         };
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                if ($('rejectOrderModal') && $('rejectOrderModal').style.display === 'flex') {
+                    closeRejectModal();
+                    return;
+                }
                 if ($('designPreviewModal') && $('designPreviewModal').style.display === 'flex') closeDesignModal();
                 if ($('rosterModal') && $('rosterModal').style.display === 'flex') closeRosterModal();
             }
@@ -803,12 +871,14 @@
                             `}
                         </td>
                         <td class="px-5 py-4 text-right whitespace-nowrap space-y-1.5">
-                            ${o.status !== 'Completed' && o.status !== 'Cancelled' ? `
+                            ${o.status === 'Pending Review' ? `
                                 <div>
                                     <button onclick="adminRejectOrder(${o.id})"
                                         class="text-red-500 hover:text-red-600 font-bold text-xs hover:underline cursor-pointer">Reject</button>
                                 </div>
-                            ` : ''}
+                            ` : `
+                                <span class="text-[11px] text-slate-400" title="Orders can only be rejected while in Pending Review">—</span>
+                            `}
                         </td>
                     </tr>
                 `}).join('') : '<tr><td colspan="6" class="p-12 text-center text-slate-400 font-bold">No matching orders found.</td></tr>';
@@ -850,11 +920,15 @@
                 if (!res.ok) {
                     const errData = await res.json().catch(() => ({}));
                     alert(errData.detail || 'Failed to update status');
+                    render();
+                    return false;
                 }
                 render();
+                return true;
             } catch (err) {
                 console.error('Failed to update:', err);
                 alert('Network error updating status');
+                return false;
             }
         };
 
@@ -994,30 +1068,136 @@
             }
         });
 
-        const adminRejectOrder = async (id) => {
-            const reason = prompt(`Reason for rejecting Order #${id} (e.g. invalid design, out of fabric):`);
-            if (reason === null) return;
-            if (!confirm(`Reject order #${id}? The customer will be notified with this reason.`)) return;
+        let activeRejectOrderId = null;
+        let isSubmittingReject = false;
+
+        window.openRejectModal = function(id) {
+            if (!id) return;
+            activeRejectOrderId = id;
+            const list = window.adminOrdersData || window.allData || [];
+            const order = list.find(o => Number(o.id) === Number(id));
+
+            if ($('rejectModalOrderId')) $('rejectModalOrderId').textContent = `#${id}`;
+            if ($('rejectModalOrderSummary')) {
+                $('rejectModalOrderSummary').textContent = order
+                    ? `${order.user?.name || 'Customer'} • #${order.player_number || '00'} ${order.team_name || 'Design'} • ₱${Number(order.price || 0).toLocaleString()}`
+                    : `Order #${id}`;
+            }
+
+            const input = $('rejectReasonInput');
+            if (input) input.value = '';
+
+            const errEl = $('rejectReasonError');
+            if (errEl) errEl.classList.add('hidden');
+
+            validateRejectReasonInput();
+            if ($('rejectOrderModal')) $('rejectOrderModal').style.display = 'flex';
+            if (input) setTimeout(() => input.focus(), 40);
+        };
+
+        window.closeRejectModal = function() {
+            if ($('rejectOrderModal')) $('rejectOrderModal').style.display = 'none';
+            activeRejectOrderId = null;
+            isSubmittingReject = false;
+        };
+
+        window.validateRejectReasonInput = function(showErrorOnInvalid = false) {
+            const input = $('rejectReasonInput');
+            const btn = $('btnConfirmRejectOrder');
+            const errEl = $('rejectReasonError');
+            const countEl = $('rejectReasonCount');
+            if (!input || !btn) return false;
+
+            const rawVal = input.value || '';
+            const trimmed = rawVal.trim();
+            if (countEl) countEl.textContent = `${rawVal.length} / 1000`;
+
+            const isValid = trimmed.length >= 3 && trimmed.length <= 1000;
+            if (isSubmittingReject) {
+                btn.disabled = true;
+                btn.textContent = 'Rejecting...';
+                btn.className = 'bg-red-600 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition opacity-60 cursor-wait';
+                return false;
+            }
+
+            btn.textContent = 'Confirm Rejection';
+            if (isValid) {
+                btn.disabled = false;
+                btn.className = 'bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition cursor-pointer';
+                if (errEl) errEl.classList.add('hidden');
+            } else {
+                btn.disabled = true;
+                btn.className = 'bg-red-600 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition opacity-50 cursor-not-allowed';
+                if (errEl && showErrorOnInvalid) {
+                    if (trimmed.length === 0) {
+                        errEl.textContent = 'Rejection reason is required before rejecting an order.';
+                    } else if (trimmed.length > 1000) {
+                        errEl.textContent = 'Rejection reason must be 1000 characters or fewer.';
+                    } else {
+                        errEl.textContent = 'Please enter at least 3 characters for the rejection reason.';
+                    }
+                    errEl.classList.remove('hidden');
+                } else if (errEl) {
+                    errEl.classList.add('hidden');
+                }
+            }
+            return isValid;
+        };
+
+        window.submitRejectOrder = async function() {
+            if (!activeRejectOrderId || isSubmittingReject) return;
+            const input = $('rejectReasonInput');
+            const reason = (input?.value || '').trim();
+            if (!validateRejectReasonInput(true) || reason.length < 3) {
+                if (input) input.focus();
+                return;
+            }
+
+            isSubmittingReject = true;
+            validateRejectReasonInput(false);
+
             try {
-                const res = await fetch(`/orders/${id}/admin-cancel`, {
+                const res = await fetch(`/orders/${activeRejectOrderId}/admin-cancel`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`
                     },
-                    body: JSON.stringify({ reason: reason.trim() || 'Rejected by shop operator' })
+                    body: JSON.stringify({ reason })
                 });
-                const raw = await res.json();
+                const raw = await res.json().catch(() => ({}));
                 const data = raw.pricing || raw;
                 if (res.ok) {
+                    closeRejectModal();
+                    if ($('designPreviewModal') && $('designPreviewModal').style.display === 'flex') {
+                        closeDesignModal();
+                    }
                     render();
                 } else {
-                    alert(data.detail || 'Failed to reject order.');
+                    isSubmittingReject = false;
+                    validateRejectReasonInput(false);
+                    const errEl = $('rejectReasonError');
+                    if (errEl) {
+                        errEl.textContent = data.detail || 'Failed to reject order.';
+                        errEl.classList.remove('hidden');
+                    } else {
+                        alert(data.detail || 'Failed to reject order.');
+                    }
                 }
             } catch (err) {
-                alert('Server error. Try again.');
+                isSubmittingReject = false;
+                validateRejectReasonInput(false);
+                const errEl = $('rejectReasonError');
+                if (errEl) {
+                    errEl.textContent = 'Server error while rejecting order. Please try again.';
+                    errEl.classList.remove('hidden');
+                } else {
+                    alert('Server error. Try again.');
+                }
             }
         };
+
+        const adminRejectOrder = (id) => openRejectModal(id);
         const adminCancelOrder = adminRejectOrder;
 
         window.switchAdminTab = function(tab) {

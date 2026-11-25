@@ -59,6 +59,58 @@
         </div>
     </div>
 
+    <!-- Uniform Customer Cancel Order Modal (Pending Review Only) -->
+    <div id="cancelOrderModal" style="display:none"
+        onclick="if(event.target===this) closeCancelModal()"
+        class="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+            <div class="flex justify-between items-start gap-4 pb-3 border-b border-slate-100">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="cancelModalOrderId" class="text-xs font-mono font-bold px-2 py-0.5 rounded-md badge-status-cancelled">#0</span>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full badge-status-cancelled">Action Required</span>
+                    </div>
+                    <h3 class="text-xl font-black text-slate-900 mt-1.5">Cancel Order</h3>
+                    <p id="cancelModalOrderSummary" class="text-xs text-slate-500 mt-0.5">-</p>
+                </div>
+                <button type="button" onclick="closeCancelModal()"
+                    class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 font-bold text-lg flex items-center justify-center cursor-pointer transition">&times;</button>
+            </div>
+
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label for="cancelReasonInput" class="text-xs font-bold text-slate-700">
+                        Cancellation Reason <span class="text-red-500">*</span>
+                    </label>
+                    <span id="cancelReasonCount" class="text-[11px] text-slate-400 font-mono">0 / 1000</span>
+                </div>
+                <textarea id="cancelReasonInput" rows="5" maxlength="1000"
+                    oninput="validateCancelReasonInput()"
+                    placeholder="Enter your reason for cancelling this order (required & visible to shop admin, up to 1000 characters)..."
+                    class="w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-red-500 resize-y transition"></textarea>
+                <p id="cancelReasonError" class="text-xs font-bold text-red-500 hidden">
+                    A cancellation reason (at least 3 characters) is required before cancelling an order.
+                </p>
+            </div>
+
+            <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-xs text-amber-600 dark:text-amber-300 flex items-start gap-2">
+                <span>⚠️</span>
+                <span>Cancelling is only allowed while your order is in <strong>Pending Review</strong>, notifies the store team with your exact reason, and cannot be undone.</span>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeCancelModal()"
+                    class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition">
+                    Keep Order
+                </button>
+                <button type="button" id="btnConfirmCancelOrder" onclick="submitCancelOrder()" disabled
+                    class="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition opacity-50 cursor-not-allowed">
+                    Confirm Cancellation
+                </button>
+            </div>
+        </div>
+    </div>
+
     <main class="max-w-4xl mx-auto px-6 py-8">
 
         <!-- Loading -->
@@ -147,17 +199,21 @@
                 html += `
                     <div class="mt-3">
                         <button onclick="cancelOrder(${order.id})"
-                            class="w-full border border-red-200 text-red-500 hover:bg-red-50 font-bold py-2.5 rounded-2xl text-xs transition">
+                            class="w-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 font-bold py-2.5 rounded-2xl text-xs transition cursor-pointer">
                             Cancel Order
                         </button>
                     </div>`;
             }
 
             if (order.status === 'Cancelled') {
-                const isRejected = order.cancelled_reason && (order.cancelled_reason.toLowerCase().includes('reject') || order.cancelled_reason.toLowerCase().includes('admin'));
+                const actorRole = String(order.cancelled_by_role || '').toLowerCase();
+                const isRejected = actorRole === 'owner' || actorRole === 'admin' || (order.cancelled_reason && (order.cancelled_reason.toLowerCase().includes('reject') || order.cancelled_reason.toLowerCase().includes('admin') || order.cancelled_reason.toLowerCase().includes('owner')));
+                const heading = actorRole === 'owner'
+                    ? '❌ Order Rejected by Store Owner'
+                    : (isRejected ? '❌ Order Rejected by Admin' : '❌ Order Cancelled');
                 html += `
                     <div class="mt-3 bg-red-500/10 border border-red-500/30 rounded-2xl p-3">
-                        <p class="text-red-500 text-xs font-bold">${isRejected ? '❌ Order Rejected by Admin' : '❌ Order Cancelled'}</p>
+                        <p class="text-red-500 text-xs font-bold">${heading}</p>
                         ${order.cancelled_reason ? `<p class="text-slate-400 text-xs mt-1">${order.cancelled_reason}</p>` : ''}
                     </div>`;
             }
@@ -557,32 +613,146 @@
             }
         };
 
-        window.cancelOrder = async function(orderId) {
-    const reason = prompt('Reason for cancellation (optional):');
-    if (reason === null) return; // User clicked Cancel on prompt
+        let activeCancelOrderId = null;
+        let isSubmittingCancel = false;
 
-    if (!confirm(`Cancel order #${orderId}? This cannot be undone.`)) return;
+        window.openCancelModal = function(orderId) {
+            if (!orderId) return;
+            const order = (window.cachedOrders || cachedOrders || []).find(o => Number(o.id) === Number(orderId));
+            if (order && order.status !== 'Pending Review') {
+                alert('Only orders in Pending Review can be cancelled.');
+                return;
+            }
+            activeCancelOrderId = orderId;
 
-    try {
-        const res = await fetch(`/orders/${orderId}/cancel`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({ reason: reason || 'Cancelled by customer' })
+            const idEl = document.getElementById('cancelModalOrderId');
+            const summaryEl = document.getElementById('cancelModalOrderSummary');
+            if (idEl) idEl.textContent = `#${orderId}`;
+            if (summaryEl) {
+                summaryEl.textContent = order
+                    ? `#${order.player_number || '00'} ${order.team_name || 'Design'} • ₱${Number(order.price || 0).toLocaleString()}`
+                    : `Order #${orderId}`;
+            }
+
+            const input = document.getElementById('cancelReasonInput');
+            if (input) input.value = '';
+            const errEl = document.getElementById('cancelReasonError');
+            if (errEl) errEl.classList.add('hidden');
+
+            validateCancelReasonInput(false);
+            const modal = document.getElementById('cancelOrderModal');
+            if (modal) modal.style.display = 'flex';
+            if (input) setTimeout(() => input.focus(), 40);
+        };
+
+        window.closeCancelModal = function() {
+            const modal = document.getElementById('cancelOrderModal');
+            if (modal) modal.style.display = 'none';
+            activeCancelOrderId = null;
+            isSubmittingCancel = false;
+        };
+
+        window.validateCancelReasonInput = function(showErrorOnInvalid = false) {
+            const input = document.getElementById('cancelReasonInput');
+            const btn = document.getElementById('btnConfirmCancelOrder');
+            const errEl = document.getElementById('cancelReasonError');
+            const countEl = document.getElementById('cancelReasonCount');
+            if (!input || !btn) return false;
+
+            const rawVal = input.value || '';
+            const trimmed = rawVal.trim();
+            if (countEl) countEl.textContent = `${rawVal.length} / 1000`;
+
+            const isValid = trimmed.length >= 3 && trimmed.length <= 1000;
+            if (isSubmittingCancel) {
+                btn.disabled = true;
+                btn.textContent = 'Cancelling...';
+                btn.className = 'bg-red-600 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition opacity-60 cursor-wait';
+                return false;
+            }
+
+            btn.textContent = 'Confirm Cancellation';
+            if (isValid) {
+                btn.disabled = false;
+                btn.className = 'bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition cursor-pointer';
+                if (errEl) errEl.classList.add('hidden');
+            } else {
+                btn.disabled = true;
+                btn.className = 'bg-red-600 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-red-200 transition opacity-50 cursor-not-allowed';
+                if (errEl && showErrorOnInvalid) {
+                    if (trimmed.length === 0) {
+                        errEl.textContent = 'Cancellation reason is required before cancelling an order.';
+                    } else if (trimmed.length > 1000) {
+                        errEl.textContent = 'Cancellation reason must be 1000 characters or fewer.';
+                    } else {
+                        errEl.textContent = 'Please enter at least 3 characters for the cancellation reason.';
+                    }
+                    errEl.classList.remove('hidden');
+                } else if (errEl) {
+                    errEl.classList.add('hidden');
+                }
+            }
+            return isValid;
+        };
+
+        window.submitCancelOrder = async function() {
+            if (!activeCancelOrderId || isSubmittingCancel) return;
+            const input = document.getElementById('cancelReasonInput');
+            const reason = (input?.value || '').trim();
+            if (!validateCancelReasonInput(true) || reason.length < 3) {
+                if (input) input.focus();
+                return;
+            }
+
+            isSubmittingCancel = true;
+            validateCancelReasonInput(false);
+
+            try {
+                const res = await fetch(`/orders/${activeCancelOrderId}/cancel`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ reason })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    closeCancelModal();
+                    loadOrders();
+                } else {
+                    isSubmittingCancel = false;
+                    validateCancelReasonInput(false);
+                    const errEl = document.getElementById('cancelReasonError');
+                    if (errEl) {
+                        errEl.textContent = data.detail || 'Failed to cancel order.';
+                        errEl.classList.remove('hidden');
+                    } else {
+                        alert(data.detail || 'Failed to cancel order.');
+                    }
+                }
+            } catch (err) {
+                isSubmittingCancel = false;
+                validateCancelReasonInput(false);
+                const errEl = document.getElementById('cancelReasonError');
+                if (errEl) {
+                    errEl.textContent = 'Server error while cancelling order. Please try again.';
+                    errEl.classList.remove('hidden');
+                } else {
+                    alert('Server error. Try again.');
+                }
+            }
+        };
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const cancelModal = document.getElementById('cancelOrderModal');
+                if (cancelModal && cancelModal.style.display === 'flex') closeCancelModal();
+            }
         });
 
-        const data = await res.json();
-        if (res.ok) {
-            setTimeout(() => location.reload(), 500);
-        } else {
-            alert(data.detail || 'Failed to cancel order.');
-        }
-    } catch (err) {
-        alert('Server error. Try again.');
-    }
-};
+        window.cancelOrder = (orderId) => openCancelModal(orderId);
 
     </script>
 </body>
