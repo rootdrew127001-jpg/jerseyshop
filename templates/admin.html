@@ -21,7 +21,7 @@
     <script>
         ModelyxSession.guard({ requireManager: true });
     </script>
-    <script src="/static/js/orderPreview.js?v=2.8"></script>
+    <script src="/static/js/orderPreview.js?v=2.9"></script>
     <script src="/static/js/adminNav.js?v=2.2"></script>
     <script src="/static/js/deliveryTracker.js?v=3.3"></script>
 </head>
@@ -537,6 +537,23 @@
             activeDesignModalOrderId = order.id;
 
             $('designModalOrderId').textContent = `#${order.id}`;
+            const paidBadge = $('designModalPaidBadge');
+            if (paidBadge) {
+                const isCod = (order.payment_method || '').toLowerCase().includes('cash') || order.payment_status === 'Pending COD';
+                if (order.payment_status === 'Pending COD') {
+                    paidBadge.textContent = '💵 COD Pending';
+                    paidBadge.className = 'text-xs font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full';
+                } else if (order.payment_status === 'Paid' && isCod) {
+                    paidBadge.textContent = '💵 COD · ✓ Paid';
+                    paidBadge.className = 'text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full';
+                } else if (order.payment_status === 'Paid') {
+                    paidBadge.textContent = '✓ Paid';
+                    paidBadge.className = 'text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full';
+                } else {
+                    paidBadge.textContent = order.payment_status || 'Unpaid';
+                    paidBadge.className = 'text-xs font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full';
+                }
+            }
             $('designModalTitle').textContent = `#${order.player_number || '00'} ${order.team_name || 'Custom Jersey'}`;
             $('designModalSub').textContent = `Customer: ${order.user?.name || 'Unknown'} (${order.user?.email || '-'}) • ${order.quantity || 1} pc${Number(order.quantity || 1) > 1 ? 's' : ''}`;
             const statusSel = $('designModalStatusSelect');
@@ -586,7 +603,8 @@
         let orderTypeChartInst = null;
 
         const renderCharts = (data) => {
-            const activeData = data.filter(o => Number(o.is_deleted) !== 1 && o.status !== 'Cancelled' && o.payment_status === 'Paid');
+            const activeData = data.filter(o => Number(o.is_deleted) !== 1 && o.status !== 'Cancelled' && (o.payment_status === 'Paid' || o.payment_status === 'Pending COD'));
+            const collectedData = activeData.filter(o => o.payment_status === 'Paid');
             const pending = activeData.filter(o => o.status === 'Pending Review').length;
             const production = activeData.filter(o => o.status === 'In Production').length;
             const readyToShip = activeData.filter(o => o.status === 'Ready to Ship').length;
@@ -630,7 +648,7 @@
             });
 
             const revenueByDate = {};
-            activeData.forEach(o => {
+            collectedData.forEach(o => {
                 const date = new Date(o.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
                 revenueByDate[date] = (revenueByDate[date] || 0) + Number(o.price || 0);
             });
@@ -722,7 +740,7 @@
                 window.allData = allData;
                 window.adminOrdersData = allData;
 
-                const activePaid = allData.filter(o => Number(o.is_deleted) !== 1 && o.payment_status === 'Paid' && o.status !== 'Cancelled');
+                const activePaid = allData.filter(o => Number(o.is_deleted) !== 1 && (o.payment_status === 'Paid' || o.payment_status === 'Pending COD') && o.status !== 'Cancelled');
                 if ($('cntAll')) $('cntAll').textContent = activePaid.length;
                 if ($('cntPending')) $('cntPending').textContent = activePaid.filter(o => o.status === 'Pending Review').length;
                 if ($('cntProd')) $('cntProd').textContent = activePaid.filter(o => o.status === 'In Production').length;
@@ -770,12 +788,20 @@
                             ? 'border-violet-300 bg-violet-50 text-violet-700'
                             : (o.status === 'In Production' ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-amber-300 bg-amber-50 text-amber-700'));
 
+                    const payMethod = (o.payment_method || '').toLowerCase();
+                    const isCodOrder = payMethod.includes('cash') || o.payment_status === 'Pending COD';
+                    const payBadgeHtml = o.payment_status === 'Pending COD'
+                        ? '<span class="inline-block mt-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">💵 COD Pending</span>'
+                        : (o.payment_status === 'Paid' && isCodOrder
+                            ? '<span class="inline-block mt-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">💵 COD · ✓ Paid</span>'
+                            : '<span class="inline-block mt-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">✓ Paid</span>');
+
                     return `
                     <tr class="glass-row transition align-top">
                         <td class="px-5 py-4 whitespace-nowrap">
                             <div class="font-mono font-black text-indigo-600 text-base">#${o.id}</div>
                             <div class="text-[11px] text-slate-400 mt-0.5">${orderDate}</div>
-                            <span class="inline-block mt-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">✓ Paid</span>
+                            ${payBadgeHtml}
                         </td>
                         <td class="px-4 py-4">
                             <div class="font-bold text-slate-900">${o.user?.name || 'Unknown'}</div>
@@ -871,14 +897,20 @@
                             `}
                         </td>
                         <td class="px-5 py-4 text-right whitespace-nowrap space-y-1.5">
+                            ${o.payment_status === 'Pending COD' && o.status === 'Ready to Ship' ? `
+                                <div>
+                                    <button onclick="markCodOrderPaid(${o.id})"
+                                        class="text-emerald-600 hover:text-emerald-700 font-bold text-xs hover:underline cursor-pointer">💵 Mark COD Paid</button>
+                                </div>
+                            ` : ''}
                             ${o.status === 'Pending Review' ? `
                                 <div>
                                     <button onclick="adminRejectOrder(${o.id})"
                                         class="text-red-500 hover:text-red-600 font-bold text-xs hover:underline cursor-pointer">Reject</button>
                                 </div>
-                            ` : `
+                            ` : (o.payment_status !== 'Pending COD' || o.status !== 'Ready to Ship' ? `
                                 <span class="text-[11px] text-slate-400" title="Orders can only be rejected while in Pending Review">—</span>
-                            `}
+                            ` : '')}
                         </td>
                     </tr>
                 `}).join('') : '<tr><td colspan="6" class="p-12 text-center text-slate-400 font-bold">No matching orders found.</td></tr>';
@@ -932,12 +964,29 @@
             }
         };
 
+        const markCodOrderPaid = async (id) => {
+            if (!confirm(`Confirm you have collected the Cash on Delivery payment for Order #${id}?`)) return;
+            try {
+                const res = await fetch(`/payments/${id}/mark-cod-paid`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert(data.detail || 'Failed to mark COD payment as collected.');
+                }
+                render();
+            } catch (err) {
+                alert('Network error marking COD payment collected.');
+            }
+        };
+
         const exportCSV = () => {
             fetch('/orders/all', { headers: { 'Authorization': `Bearer ${token}` } })
                 .then(r => r.json())
                 .then(data => {
-                    const csv = 'ID,Customer,Team,Number,Shipping Address,Latitude,Longitude,Shipping Fee,Price,Status\n' +
-                        data.map(o => `${o.id},${o.user?.name || ''},${o.team_name},${o.player_number},"${[o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_zip, o.shipping_country].filter(Boolean).join(', ')}",${o.latitude || ''},${o.longitude || ''},${o.shipping_fee || 0},${o.price},${o.status}`).join('\n');
+                    const csv = 'ID,Customer,Team,Number,Shipping Address,Latitude,Longitude,Shipping Fee,Price,Payment Method,Payment Status,Status\n' +
+                        data.map(o => `${o.id},${o.user?.name || ''},${o.team_name},${o.player_number},"${[o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_zip, o.shipping_country].filter(Boolean).join(', ')}",${o.latitude || ''},${o.longitude || ''},${o.shipping_fee || 0},${o.price},${o.payment_method || 'PayPal'},${o.payment_status || 'Unpaid'},${o.status}`).join('\n');
                     const a = document.createElement('a');
                     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
                     a.download = 'modelyx_orders.csv';

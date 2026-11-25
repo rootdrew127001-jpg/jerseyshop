@@ -56,6 +56,7 @@ class Order(Base):
     longitude = Column(Numeric(11, 8), nullable=True)
     delivery_notes = Column(Text, nullable=True)
     status = Column(String(50), default="Pending Review")
+    payment_method = Column(String(50), default="PayPal")
     payment_status = Column(String(50), default="Unpaid")
     paypal_order_id = Column(String(255), nullable=True)
     notes = Column(Text, nullable=True)

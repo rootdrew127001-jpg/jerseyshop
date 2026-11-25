@@ -112,6 +112,7 @@ class OrderResponse(BaseModel):
     status: str
     notes: Optional[str] = None
     created_at: datetime
+    payment_method: Optional[str] = "PayPal"
     payment_status: Optional[str] = "Unpaid"
     paypal_order_id: Optional[str] = None
     cancelled_reason: Optional[str] = None

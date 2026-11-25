@@ -910,6 +910,29 @@
             </div>
             </div>
 
+            <!-- Payment Method Selector (Item #1: PayPal vs Cash on Delivery) -->
+            <div class="mb-6 space-y-2">
+                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Payment Method</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button type="button" id="btnPayMethodPayPal" onclick="selectCheckoutPaymentMethod('paypal')"
+                        class="flex items-center gap-3 p-3.5 rounded-2xl border-2 border-indigo-500 bg-indigo-600/20 text-left transition cursor-pointer">
+                        <span class="text-xl">💳</span>
+                        <div>
+                            <p class="text-xs font-black text-white">PayPal / Card</p>
+                            <p class="text-[11px] text-indigo-200">Pay online now</p>
+                        </div>
+                    </button>
+                    <button type="button" id="btnPayMethodCod" onclick="selectCheckoutPaymentMethod('cod')"
+                        class="flex items-center gap-3 p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-700/40 hover:bg-slate-700/70 text-left transition cursor-pointer">
+                        <span class="text-xl">💵</span>
+                        <div>
+                            <p class="text-xs font-black text-slate-200">Cash on Delivery (COD)</p>
+                            <p class="text-[11px] text-slate-400">Pay cash when delivered</p>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
             <!-- Price Summary -->
             <div class="bg-indigo-600/20 border border-indigo-500/30 rounded-2xl p-4 mb-6 space-y-3">
                 <div id="tierProgressBanner" class="p-2.5 rounded-xl bg-indigo-950/70 border border-indigo-600/40 text-xs font-bold text-indigo-200">
@@ -989,7 +1012,11 @@
                 <div id="checkoutSummary" class="text-left bg-slate-700/50 rounded-2xl p-4 mb-5 text-xs text-slate-300 space-y-2"></div>
                 <p class="text-2xl font-black text-white mb-6" id="successTotal"></p>
                 <!-- PayPal Button -->
-                <div id="paypal-button-container" class="mb-4"></div>
+                <div id="paypal-button-container" class="mb-3"></div>
+                <button type="button" onclick="confirmCodFromModal()"
+                    class="w-full bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold py-3 rounded-2xl text-xs mb-2.5 transition cursor-pointer">
+                    💵 Switch to Cash on Delivery (COD)
+                </button>
                 <button onclick="skipPayment()"
                     class="w-full bg-slate-700 text-slate-300 font-bold py-3 rounded-2xl text-sm">
                     Pay Later
@@ -997,9 +1024,9 @@
             </div>
 
             <div id="paidSection" style="display:none">
-                <div class="text-5xl mb-4">🎉</div>
-                <h3 class="text-xl font-black text-white mb-2">Payment Successful!</h3>
-                <p class="text-slate-400 text-sm mb-2">Your jersey order is confirmed.</p>
+                <div id="paidIcon" class="text-5xl mb-4">🎉</div>
+                <h3 id="paidTitle" class="text-xl font-black text-white mb-2">Payment Successful!</h3>
+                <p id="paidSubtitle" class="text-slate-400 text-sm mb-2">Your jersey order is confirmed.</p>
                 <p class="text-indigo-400 text-xs mb-6" id="paidOrderId"></p>
                 <div class="space-y-3">
                     <button onclick="location.href='/orders.html'"
@@ -2455,7 +2482,7 @@
             : `Size ${context.size}`;
 
         const garmentTitle = isShorts 
-            ? `Custom Athletic Shorts #${context.design.shortsNumber || '00'}`
+            ? `Custom Athletic Shorts #${context.design.number || context.design.shortsNumber || '00'}`
             : `${(context.design.showFrontText ? context.design.frontText : '') || (context.design.showBackText ? context.design.backName : '') || 'Custom Jersey'} #${context.design.number || '00'}`;
 
         document.getElementById(containerId).innerHTML = `
@@ -2482,6 +2509,10 @@
                 ${context.shipping.delivery_notes ? `<p class="text-xs text-slate-400 mt-1">${context.shipping.delivery_notes}</p>` : ''}
             </div>
             <div class="border-t border-slate-600 pt-3 space-y-2">
+                <div class="flex justify-between">
+                    <span>Payment Method</span>
+                    <strong class="${(context.payment_method || window.checkoutPaymentMethod) === 'cod' ? 'text-emerald-300' : 'text-indigo-300'}">${(context.payment_method || window.checkoutPaymentMethod) === 'cod' ? '💵 Cash on Delivery (COD)' : '💳 PayPal / Card'}</strong>
+                </div>
                 <div class="flex justify-between"><span>Items subtotal</span><strong>${peso(context.subtotal + context.discount_amount)}</strong></div>
                 ${context.discount_amount > 0 ? `<div class="flex justify-between text-emerald-400 font-bold"><span>Team Volume Discount (${Math.round((context.pricing?.discount_rate || 0) * 100)}%)</span><strong>-${peso(context.discount_amount)}</strong></div>` : ''}
                 <div class="flex justify-between"><span>Shipping fee</span><strong>${context.shipping_fee === 0 ? 'FREE' : peso(context.shipping_fee)}</strong></div>
@@ -2576,8 +2607,32 @@
     }
 
     window.checkoutOrderMode = 'single';
+    window.checkoutPaymentMethod = 'paypal';
     window.teamRosterList = [];
     window.pricingConfig = null;
+
+    window.selectCheckoutPaymentMethod = function(method) {
+        window.checkoutPaymentMethod = method === 'cod' ? 'cod' : 'paypal';
+        const btnPayPal = document.getElementById('btnPayMethodPayPal');
+        const btnCod = document.getElementById('btnPayMethodCod');
+        const confirmBtn = document.getElementById('confirmPaymentBtn');
+
+        if (btnPayPal) {
+            btnPayPal.className = window.checkoutPaymentMethod === 'paypal'
+                ? 'flex items-center gap-3 p-3.5 rounded-2xl border-2 border-indigo-500 bg-indigo-600/20 text-left transition cursor-pointer'
+                : 'flex items-center gap-3 p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-700/40 hover:bg-slate-700/70 text-left transition cursor-pointer';
+        }
+        if (btnCod) {
+            btnCod.className = window.checkoutPaymentMethod === 'cod'
+                ? 'flex items-center gap-3 p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-600/20 text-left transition cursor-pointer'
+                : 'flex items-center gap-3 p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-700/40 hover:bg-slate-700/70 text-left transition cursor-pointer';
+        }
+        if (confirmBtn) {
+            confirmBtn.textContent = window.checkoutPaymentMethod === 'cod'
+                ? 'Place Order via Cash on Delivery'
+                : 'Confirm & Continue to Payment';
+        }
+    };
 
     window.switchCheckoutOrderMode = function(mode) {
         window.checkoutOrderMode = mode;
@@ -2763,6 +2818,7 @@
 
         if (piece === 'shorts') {
             // Shorts only: update leg number
+            design.number = item.player_number || '';
             design.shortsNumber = item.player_number || '';
         } else if (piece === 'jersey') {
             // Jersey only: update jersey back name & number
@@ -3075,6 +3131,49 @@
         document.getElementById('paypalSection').innerHTML = paypalSectionInitial;
         document.getElementById('paypalSection').style.display = 'block';
         document.getElementById('paidSection').style.display = 'none';
+        const iconEl = document.getElementById('paidIcon');
+        const titleEl = document.getElementById('paidTitle');
+        const subEl = document.getElementById('paidSubtitle');
+        if (iconEl) iconEl.textContent = '🎉';
+        if (titleEl) titleEl.textContent = 'Payment Successful!';
+        if (subEl) subEl.textContent = 'Your jersey order is confirmed.';
+    };
+
+    function showCodConfirmationModal(orderId, totalAmount) {
+        document.getElementById('paypalSection').style.display = 'none';
+        document.getElementById('paidSection').style.display = 'block';
+        const iconEl = document.getElementById('paidIcon');
+        const titleEl = document.getElementById('paidTitle');
+        const subEl = document.getElementById('paidSubtitle');
+        if (iconEl) iconEl.textContent = '💵';
+        if (titleEl) titleEl.textContent = 'COD Order Confirmed!';
+        if (subEl) subEl.textContent = 'Your order is queued for review. Please prepare exact cash upon delivery.';
+        document.getElementById('paidOrderId').textContent = `Order #${orderId} · Cash on Delivery (${peso(totalAmount)})`;
+        document.getElementById('successModal').style.display = 'flex';
+    }
+
+    window.confirmCodFromModal = async function() {
+        if (!currentOrderId) return;
+        const token = localStorage.getItem('modelyx_token');
+        if (!token) { location.href = '/index.html?redirect=editor'; return; }
+        try {
+            const res = await fetch('/payments/cod', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ order_id: currentOrderId })
+            });
+            const result = await res.json().catch(() => ({}));
+            if (res.ok) {
+                showCodConfirmationModal(currentOrderId, currentTotal);
+            } else {
+                alert(result.detail || 'Could not confirm Cash on Delivery.');
+            }
+        } catch (err) {
+            alert('Network error confirming Cash on Delivery.');
+        }
     };
 
     window.skipPayment = async function() {
@@ -3134,8 +3233,9 @@
         document.getElementById('reviewError').classList.add('hidden');
 
         const btn = document.getElementById('confirmPaymentBtn');
+        const isCod = window.checkoutPaymentMethod === 'cod';
         btn.disabled = true;
-        btn.textContent = 'Preparing payment...';
+        btn.textContent = isCod ? 'Placing COD order...' : 'Preparing payment...';
 
         try {
             const res = await fetch('/orders/', {
@@ -3163,7 +3263,7 @@
                     shipping_fee: context.shipping_fee,
                     roster: context.roster,
                     ...context.shipping,
-                    notes: `OrderType: ${context.order_type} | Piece: ${context.outfit_piece === 'shorts' ? 'Shorts Only' : (context.outfit_piece === 'jersey' ? 'Jersey Only' : 'Full Kit')} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
+                    notes: `OrderType: ${context.order_type} | Piece: ${context.outfit_piece === 'shorts' ? 'Shorts Only' : (context.outfit_piece === 'jersey' ? 'Jersey Only' : 'Full Kit')} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} (${context.design.logoSize ?? 60}px) | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
                 })
             });
 
@@ -3171,19 +3271,48 @@
 
             if (res.ok) {
                 currentOrderId = data.id;
-                currentTotal = context.total;
-                document.getElementById('orderModal').style.display = 'none';
-                document.getElementById('checkoutReviewModal').style.display = 'none';
-                document.getElementById('paypalSection').innerHTML = paypalSectionInitial;
-                document.getElementById('paypalSection').style.display = 'block';
-                document.getElementById('paidSection').style.display = 'none';
-                document.getElementById('successOrderId').textContent = `Order #${data.id}`;
-                renderSummary('checkoutSummary', context);
-                document.getElementById('successTotal').textContent = peso(context.total);
-                document.getElementById('successModal').style.display = 'flex';
+                currentTotal = Number(data.price) || context.total;
 
-                await loadPayPal();
-                renderPayPalButton(data.id, Number(data.price) || context.total);
+                if (isCod) {
+                    const codRes = await fetch('/payments/cod', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: JSON.stringify({ order_id: data.id })
+                    });
+                    const codData = await codRes.json().catch(() => ({}));
+                    if (codRes.ok) {
+                        document.getElementById('orderModal').style.display = 'none';
+                        document.getElementById('checkoutReviewModal').style.display = 'none';
+                        document.getElementById('paypalSection').innerHTML = paypalSectionInitial;
+                        showCodConfirmationModal(data.id, currentTotal);
+                    } else {
+                        const errEl = document.getElementById('reviewError');
+                        errEl.textContent = codData.detail || 'Could not place Cash on Delivery order.';
+                        errEl.classList.remove('hidden');
+                    }
+                } else {
+                    document.getElementById('orderModal').style.display = 'none';
+                    document.getElementById('checkoutReviewModal').style.display = 'none';
+                    document.getElementById('paypalSection').innerHTML = paypalSectionInitial;
+                    document.getElementById('paypalSection').style.display = 'block';
+                    document.getElementById('paidSection').style.display = 'none';
+                    const iconEl = document.getElementById('paidIcon');
+                    const titleEl = document.getElementById('paidTitle');
+                    const subEl = document.getElementById('paidSubtitle');
+                    if (iconEl) iconEl.textContent = '🎉';
+                    if (titleEl) titleEl.textContent = 'Payment Successful!';
+                    if (subEl) subEl.textContent = 'Your jersey order is confirmed.';
+                    document.getElementById('successOrderId').textContent = `Order #${data.id}`;
+                    renderSummary('checkoutSummary', context);
+                    document.getElementById('successTotal').textContent = peso(context.total);
+                    document.getElementById('successModal').style.display = 'flex';
+
+                    await loadPayPal();
+                    renderPayPalButton(data.id, currentTotal);
+                }
             } else {
                 const errEl = document.getElementById('reviewError');
                 errEl.textContent = data.detail || 'Order failed. Try again.';
@@ -3196,7 +3325,9 @@
         }
 
         btn.disabled = false;
-        btn.textContent = 'Confirm & Continue to Payment';
+        btn.textContent = window.checkoutPaymentMethod === 'cod'
+            ? 'Place Order via Cash on Delivery'
+            : 'Confirm & Continue to Payment';
     };
 
     // ==========================================

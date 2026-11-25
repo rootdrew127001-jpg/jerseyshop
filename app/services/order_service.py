@@ -107,6 +107,8 @@ def apply_auto_completion(db: Session):
         order.status = "Completed"
         order.received_at = now
         order.auto_completed = 1
+        if order.payment_status == "Pending COD":
+            order.payment_status = "Paid"
         notification_service.create_notification(
             db, order.user_id,
             "Order Automatically Completed",
@@ -137,6 +139,8 @@ def confirm_order_received(db: Session, order_id: int, user_id: int):
     order.status = "Completed"
     order.received_at = now
     order.auto_completed = 0
+    if order.payment_status == "Pending COD":
+        order.payment_status = "Paid"
     db.commit()
     db.refresh(order)
     notification_service.create_notification(

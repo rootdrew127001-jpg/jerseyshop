@@ -83,6 +83,7 @@ ORDER_COLUMN_DEFINITIONS = {
     "received_at": "DATETIME NULL",
     "auto_completed": "INT DEFAULT 0",
     "cancelled_by_role": "VARCHAR(50) NULL",
+    "payment_method": "VARCHAR(50) DEFAULT 'PayPal'",
 }
 
 USER_COLUMN_DEFINITIONS = {

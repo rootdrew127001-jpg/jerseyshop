@@ -7,6 +7,43 @@
 window.OrderPreview = (function () {
     const ordersCache = {};
     const ordersPieceCache = {};
+    const loadedGoogleFonts = new Set(['Graduate', 'Bebas Neue', 'Orbitron', 'Teko', 'Inter']);
+    const pendingFontLoads = {};
+
+    function ensureCustomFontLoaded(customFont, onLoaded) {
+        const fontName = (customFont || '').trim();
+        if (!fontName || fontName === 'None' || loadedGoogleFonts.has(fontName)) return;
+
+        if (!pendingFontLoads[fontName]) {
+            pendingFontLoads[fontName] = new Promise((resolve) => {
+                const encoded = encodeURIComponent(fontName).replace(/%20/g, '+');
+                const href = `https://fonts.googleapis.com/css2?family=${encoded}:wght@400;700;900&display=swap`;
+                if (!document.querySelector(`link[href="${href}"]`)) {
+                    const link = document.createElement('link');
+                    link.rel = 'stylesheet';
+                    link.href = href;
+                    link.onload = () => resolve();
+                    link.onerror = () => resolve();
+                    document.head.appendChild(link);
+                } else {
+                    resolve();
+                }
+            }).then(() => {
+                if (document.fonts && document.fonts.load) {
+                    return Promise.all([
+                        document.fonts.load(`bold 48px "${fontName}"`),
+                        document.fonts.load(`bold 32px "${fontName}"`)
+                    ]).catch(() => {});
+                }
+            }).then(() => {
+                loadedGoogleFonts.add(fontName);
+            });
+        }
+
+        if (typeof onLoaded === 'function') {
+            pendingFontLoads[fontName].then(onLoaded);
+        }
+    }
 
     function parseOrderNotes(notesString = '', order = {}) {
         const defaults = {
@@ -21,7 +58,7 @@ window.OrderPreview = (function () {
             tertiaryColor: '#ffffff',
             baseColor: order.base_color || '#4F46E5',
             accentColor: order.accent_color || '#7C3AED',
-            pattern: (order.pattern || 'none').toLowerCase(),
+            pattern: (order.pattern || 'none').trim().toLowerCase(),
             number: order.player_number || '23',
             sponsorText: 'None',
             showSponsor: false,
@@ -88,8 +125,12 @@ window.OrderPreview = (function () {
         const coordMatch = notesString.match(/Coordinates:\s*\[([^\]]+)\]/i);
         if (coordMatch) {
             const coordStr = coordMatch[1];
-            const fLogo = coordStr.match(/F-Logo:\s*(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
-            if (fLogo) { result.logoX = parseFloat(fLogo[1]); result.logoY = parseFloat(fLogo[2]); }
+            const fLogo = coordStr.match(/F-Logo:\s*(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\s*\((\d+)px\))?/i);
+            if (fLogo) {
+                result.logoX = parseFloat(fLogo[1]);
+                result.logoY = parseFloat(fLogo[2]);
+                if (fLogo[3]) result.logoSize = parseInt(fLogo[3], 10);
+            }
             const fSponsor = coordStr.match(/F-Sponsor:\s*(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
             if (fSponsor) { result.sponsorX = parseFloat(fSponsor[1]); result.sponsorY = parseFloat(fSponsor[2]); }
             const fNum = coordStr.match(/F-Num:\s*(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
@@ -235,6 +276,23 @@ window.OrderPreview = (function () {
             result.isFemale = false;
         }
 
+        if (result.isFemale && !coordMatch) {
+            result.frontNumberSize = numSize ? result.frontNumberSize : 124;
+            result.backNumberSize = numSize ? result.backNumberSize : 124;
+            result.teamY = 98;
+            result.numberY = 336;
+            result.logoY = 158;
+            result.sponsorY = 222;
+            result.backNumberY = 285;
+            result.backNameY = 375;
+            if (!result.logoSize) result.logoSize = 54;
+        }
+
+        const notePattern = getVal('Pattern');
+        if ((!result.pattern || result.pattern === 'none') && notePattern) {
+            result.pattern = notePattern.trim().toLowerCase();
+        }
+
         const userNotesMatch = cleanNotes.match(/(?:CustomerNotes|Notes):\s*(.*)$/i);
         if (userNotesMatch) result.userNotes = userNotesMatch[1].trim().replace(/^["']+|["']+$/g, '');
 
@@ -249,11 +307,11 @@ window.OrderPreview = (function () {
     function pathJersey(ctx, isBack = false) {
         ctx.beginPath();
         if (isBack) {
-            ctx.moveTo(256, 48);
-            ctx.quadraticCurveTo(205, 48, 172, 44);
+            ctx.moveTo(256, 52);
+            ctx.quadraticCurveTo(205, 52, 172, 44);
         } else {
-            ctx.moveTo(256, 68);
-            ctx.quadraticCurveTo(208, 66, 172, 44);
+            ctx.moveTo(256, 82);
+            ctx.quadraticCurveTo(208, 80, 172, 44);
         }
         ctx.lineTo(122, 60);
         ctx.bezierCurveTo(145, 115, 120, 160, 66, 185);
@@ -263,9 +321,9 @@ window.OrderPreview = (function () {
         ctx.bezierCurveTo(392, 160, 367, 115, 390, 60);
         ctx.lineTo(340, 44);
         if (isBack) {
-            ctx.quadraticCurveTo(307, 48, 256, 48);
+            ctx.quadraticCurveTo(307, 52, 256, 52);
         } else {
-            ctx.quadraticCurveTo(304, 66, 256, 68);
+            ctx.quadraticCurveTo(304, 80, 256, 82);
         }
         ctx.closePath();
     }
@@ -351,18 +409,18 @@ window.OrderPreview = (function () {
             ctx.moveTo(256, 80);
             ctx.quadraticCurveTo(210, 76, 185, 36);
         }
-        ctx.lineTo(116, 32);
-        ctx.lineTo(24, 94);
-        ctx.lineTo(40, 182);
-        ctx.bezierCurveTo(74, 190, 104, 200, 126, 206);
-        ctx.bezierCurveTo(130, 260, 142, 310, 140, 350);
-        ctx.bezierCurveTo(138, 395, 146, 440, 148, 484);
-        ctx.quadraticCurveTo(256, 492, 364, 484);
-        ctx.bezierCurveTo(366, 440, 374, 395, 372, 350);
-        ctx.bezierCurveTo(370, 310, 382, 260, 386, 206);
-        ctx.bezierCurveTo(408, 200, 438, 190, 472, 182);
-        ctx.lineTo(488, 94);
-        ctx.lineTo(396, 32);
+        ctx.lineTo(120, 34);
+        ctx.lineTo(34, 96);
+        ctx.lineTo(48, 180);
+        ctx.bezierCurveTo(80, 190, 106, 200, 128, 206);
+        ctx.bezierCurveTo(134, 275, 146, 340, 146, 365);
+        ctx.bezierCurveTo(146, 395, 140, 445, 138, 486);
+        ctx.quadraticCurveTo(256, 494, 374, 486);
+        ctx.bezierCurveTo(372, 445, 366, 395, 366, 365);
+        ctx.bezierCurveTo(366, 340, 378, 275, 384, 206);
+        ctx.bezierCurveTo(406, 200, 432, 190, 464, 180);
+        ctx.lineTo(478, 96);
+        ctx.lineTo(392, 34);
         ctx.lineTo(327, 36);
         if (isBack) {
             ctx.quadraticCurveTo(302, 40, 256, 40);
@@ -791,6 +849,202 @@ window.OrderPreview = (function () {
                 ctx.fillRect(bx, by, 44, 44);
             }
             ctx.globalAlpha = 1.0;
+        } else if (pat === 'tidal_wave') {
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 7;
+            for (let y = -80; y < 580; y += 90) {
+                ctx.beginPath();
+                for (let x = 0; x <= 512; x += 12) {
+                    let waveY = y + Math.sin(x * 0.015) * 22;
+                    if (x === 0) ctx.moveTo(x, waveY);
+                    else ctx.lineTo(x, waveY);
+                }
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = tertiaryColor;
+            ctx.lineWidth = 3.5;
+            for (let y = -35; y < 580; y += 90) {
+                ctx.beginPath();
+                for (let x = 0; x <= 512; x += 12) {
+                    let waveY = y + Math.sin(x * 0.015 + Math.PI) * 18;
+                    if (x === 0) ctx.moveTo(x, waveY);
+                    else ctx.lineTo(x, waveY);
+                }
+                ctx.stroke();
+            }
+        } else if (pat.startsWith('param_')) {
+            const parts = pat.split('_');
+            const style = parts[1];
+            if (style === 'stripes') {
+                const width = parseInt(parts[2], 10) || 16;
+                const angle = parseInt(parts[3], 10) || 0;
+                ctx.save();
+                ctx.translate(256, 256);
+                ctx.rotate(angle * Math.PI / 180);
+                ctx.fillStyle = accentColor;
+                for (let y = -800; y < 800; y += width * 2) {
+                    ctx.fillRect(-800, y, 1600, width);
+                }
+                ctx.fillStyle = tertiaryColor;
+                for (let y = -800 + width; y < 800; y += width * 2) {
+                    ctx.fillRect(-800, y, 1600, Math.max(1, Math.round(width * 0.2)));
+                }
+                ctx.restore();
+            } else if (style === 'grid') {
+                const size = parseInt(parts[2], 10) || 32;
+                const weight = parseInt(parts[3], 10) || 2;
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = weight;
+                for (let x = size; x < 512; x += size) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+                }
+                for (let y = size; y < 512; y += size) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+                }
+                ctx.strokeStyle = tertiaryColor;
+                ctx.lineWidth = Math.max(1, Math.round(weight * 0.5));
+                for (let x = size / 2; x < 512; x += size) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+                }
+                for (let y = size / 2; y < 512; y += size) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+                }
+            } else if (style === 'dots') {
+                const radius = parseInt(parts[2], 10) || 4;
+                const spacing = parseInt(parts[3], 10) || 32;
+                ctx.fillStyle = accentColor;
+                for (let y = spacing / 2; y < 512; y += spacing) {
+                    for (let x = spacing / 2; x < 512; x += spacing) {
+                        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+                ctx.fillStyle = tertiaryColor;
+                for (let y = spacing / 2 + spacing / 2; y < 512; y += spacing) {
+                    for (let x = spacing / 2 + spacing / 2; x < 512; x += spacing) {
+                        ctx.beginPath(); ctx.arc(x, y, Math.max(1, radius * 0.5), 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+            } else if (style === 'chevrons') {
+                const spacing = parseInt(parts[2], 10) || 40;
+                const weight = parseInt(parts[3], 10) || 4;
+                const dir = parts[4] || 'up';
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = weight;
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                const isUp = (dir === 'up');
+                const isDown = (dir === 'down');
+                for (let y = -200; y < 700; y += spacing) {
+                    ctx.beginPath();
+                    if (isUp || isDown) {
+                        const peak = isUp ? y : y + spacing / 2;
+                        ctx.moveTo(0, y + spacing);
+                        ctx.lineTo(256, peak);
+                        ctx.lineTo(512, y + spacing);
+                    } else {
+                        ctx.moveTo(0, y);
+                        ctx.lineTo(256, y + spacing / 2);
+                        ctx.lineTo(0, y + spacing);
+                    }
+                    ctx.stroke();
+                }
+            } else if (style === 'waves') {
+                const freq = parseInt(parts[2], 10) || 20;
+                const amp = parseInt(parts[3], 10) || 20;
+                const dir = parts[4] || 'h';
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = 4;
+                const isVert = (dir === 'v');
+                for (let i = -50; i < 600; i += 40) {
+                    ctx.beginPath();
+                    for (let t = 0; t <= 512; t += 10) {
+                        let waveVal = i + Math.sin(t * (freq / 1000)) * amp;
+                        if (t === 0) {
+                            if (isVert) ctx.moveTo(waveVal, t);
+                            else ctx.moveTo(t, waveVal);
+                        } else {
+                            if (isVert) ctx.lineTo(waveVal, t);
+                            else ctx.lineTo(t, waveVal);
+                        }
+                    }
+                    ctx.stroke();
+                }
+            } else if (style === 'diamonds') {
+                const size = parseInt(parts[2], 10) || 32;
+                const weight = parseInt(parts[3], 10) || 2;
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = weight;
+                ctx.save();
+                ctx.translate(256, 256);
+                ctx.rotate(Math.PI / 4);
+                for (let x = -800; x < 800; x += size) {
+                    ctx.beginPath(); ctx.moveTo(x, -800); ctx.lineTo(x, 800); ctx.stroke();
+                }
+                for (let y = -800; y < 800; y += size) {
+                    ctx.beginPath(); ctx.moveTo(-800, y); ctx.lineTo(800, y); ctx.stroke();
+                }
+                ctx.restore();
+            } else if (style === 'hex') {
+                const size = parseInt(parts[2], 10) || 32;
+                const weight = parseInt(parts[3], 10) || 2;
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = weight;
+                const h = size * Math.sqrt(3);
+                for (let row = -2; row * size * 1.5 < 600; row++) {
+                    let y = row * size * 1.5;
+                    let offset = (row % 2 === 0) ? 0 : h / 2;
+                    for (let col = -2; col * h < 600; col++) {
+                        let x = col * h + offset;
+                        ctx.beginPath();
+                        for (let a = 0; a < 6; a++) {
+                            let angle = a * Math.PI / 3;
+                            let hx = x + Math.cos(angle) * size;
+                            let hy = y + Math.sin(angle) * size;
+                            if (a === 0) ctx.moveTo(hx, hy);
+                            else ctx.lineTo(hx, hy);
+                        }
+                        ctx.closePath();
+                        ctx.stroke();
+                    }
+                }
+            } else if (style === 'stars') {
+                const count = parseInt(parts[2], 10) || 25;
+                const size = parseInt(parts[3], 10) || 24;
+                ctx.fillStyle = accentColor;
+                seed = 99;
+                for (let i = 0; i < count; i++) {
+                    let sx = random() * 512;
+                    let sy = random() * 512;
+                    ctx.beginPath();
+                    for (let j = 0; j < 5; j++) {
+                        let angle = (j * 4 * Math.PI) / 5 - Math.PI / 2;
+                        let px = sx + Math.cos(angle) * (size / 2);
+                        let py = sy + Math.sin(angle) * (size / 2);
+                        if (j === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                        let angle2 = angle + Math.PI / 5;
+                        let px2 = sx + Math.cos(angle2) * (size / 4);
+                        let py2 = sy + Math.sin(angle2) * (size / 4);
+                        ctx.lineTo(px2, py2);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            } else if (style === 'rings') {
+                const count = parseInt(parts[2], 10) || 25;
+                const size = parseInt(parts[3], 10) || 24;
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = 3;
+                seed = 150;
+                for (let i = 0; i < count; i++) {
+                    let rx = random() * 512;
+                    let ry = random() * 512;
+                    ctx.beginPath();
+                    ctx.arc(rx, ry, size / 2, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
         }
     }
 
@@ -978,6 +1232,9 @@ window.OrderPreview = (function () {
 
         ctx.clearRect(0, 0, width, height);
 
+        const isTshirt = options && (options.jerseyType === 'tshirt' || options.jerseyType === 't-shirt' || options.jerseyType === 't shirt');
+        const isFemale = options && (options.isFemale || options.gender === 'female');
+
         const designCanvas = document.createElement('canvas');
         designCanvas.width = 512;
         designCanvas.height = 512;
@@ -992,56 +1249,468 @@ window.OrderPreview = (function () {
         ctx.translate(offsetX, offsetY);
         ctx.scale(scaleFactor, scaleFactor);
 
-        const isFemale = options && (options.isFemale || options.gender === 'female');
-        if (isFemale) {
-            if (options && (options.jerseyType === 'tshirt' || options.jerseyType === 't-shirt' || options.jerseyType === 't shirt')) {
-                pathFemaleTshirt(ctx, isBack);
-            } else {
-                pathFemaleJersey(ctx, isBack);
-            }
+        if (isTshirt) {
+            if (isFemale) pathFemaleTshirt(ctx, isBack);
+            else pathTshirt(ctx, isBack);
         } else {
-            if (options && (options.jerseyType === 'tshirt' || options.jerseyType === 't-shirt' || options.jerseyType === 't shirt')) {
-                pathTshirt(ctx, isBack);
-            } else {
-                pathJersey(ctx, isBack);
-            }
+            if (isFemale) pathFemaleJersey(ctx, isBack);
+            else pathJersey(ctx, isBack);
         }
         ctx.clip();
 
         ctx.drawImage(designCanvas, 0, 0, 512, 512);
 
         ctx.globalCompositeOperation = 'multiply';
+
         const sideGrad = ctx.createLinearGradient(0, 0, 512, 0);
-        sideGrad.addColorStop(0, 'rgba(0, 0, 0, 0.35)');
-        sideGrad.addColorStop(0.15, 'rgba(0, 0, 0, 0.08)');
-        sideGrad.addColorStop(0.3, 'rgba(0, 0, 0, 0)');
-        sideGrad.addColorStop(0.7, 'rgba(0, 0, 0, 0)');
-        sideGrad.addColorStop(0.85, 'rgba(0, 0, 0, 0.08)');
-        sideGrad.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
+        sideGrad.addColorStop(0, 'rgba(0, 0, 0, 0.30)');
+        sideGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.05)');
+        sideGrad.addColorStop(0.35, 'rgba(0, 0, 0, 0)');
+        sideGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
+        sideGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.05)');
+        sideGrad.addColorStop(1, 'rgba(0, 0, 0, 0.30)');
         ctx.fillStyle = sideGrad;
         ctx.fillRect(0, 0, 512, 512);
 
-        drawEmbossedFold(ctx, 170, 320, 225, 305, 260, 335, 0.22, 0.12);
-        drawEmbossedFold(ctx, 340, 350, 290, 340, 250, 365, 0.22, 0.12);
+        if (isTshirt) {
+            const leftArmX = isFemale ? 128 : 123;
+            const rightArmX = isFemale ? 384 : 389;
+            const armY = isFemale ? 206 : 210;
+
+            const rightArmpitGrad = ctx.createRadialGradient(rightArmX, armY, 0, rightArmX, armY, 65);
+            rightArmpitGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
+            rightArmpitGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = rightArmpitGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            const leftArmpitGrad = ctx.createRadialGradient(leftArmX, armY, 0, leftArmX, armY, 65);
+            leftArmpitGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
+            leftArmpitGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = leftArmpitGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            const neckY = isBack ? (isFemale ? 40 : 38) : (isFemale ? 80 : 75);
+            const neckShadowGrad = ctx.createRadialGradient(256, neckY, 0, 256, neckY, 110);
+            neckShadowGrad.addColorStop(0, 'rgba(0,0,0,0.25)');
+            neckShadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = neckShadowGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            if (isFemale) {
+                drawEmbossedFold(ctx, 45, 140, 85, 120, 120, 145, 0.20, 0.10);
+                drawEmbossedFold(ctx, 467, 140, 427, 120, 392, 145, 0.20, 0.10);
+                drawEmbossedFold(ctx, 146, 330, 202, 315, 260, 345, 0.18, 0.08);
+                drawEmbossedFold(ctx, 366, 360, 310, 350, 252, 375, 0.18, 0.08);
+                drawEmbossedFold(ctx, 140, 415, 205, 400, 275, 430, 0.16, 0.07);
+                drawEmbossedFold(ctx, 372, 435, 305, 425, 235, 450, 0.16, 0.07);
+            } else {
+                drawEmbossedFold(ctx, 35, 140, 75, 120, 115, 145, 0.22, 0.10);
+                drawEmbossedFold(ctx, 477, 140, 437, 120, 397, 145, 0.22, 0.10);
+                drawEmbossedFold(ctx, 140, 320, 200, 305, 260, 335, 0.18, 0.08);
+                drawEmbossedFold(ctx, 372, 350, 310, 340, 250, 365, 0.18, 0.08);
+                drawEmbossedFold(ctx, 142, 410, 205, 395, 275, 425, 0.16, 0.07);
+                drawEmbossedFold(ctx, 370, 430, 305, 420, 235, 445, 0.16, 0.07);
+            }
+        } else {
+            const leftArmX = isFemale ? 84 : 66;
+            const rightArmX = isFemale ? 428 : 446;
+            const armY = isFemale ? 192 : 185;
+
+            const rightArmpitGrad = ctx.createRadialGradient(rightArmX, armY, 0, rightArmX, armY, 75);
+            rightArmpitGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
+            rightArmpitGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = rightArmpitGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            const leftArmpitGrad = ctx.createRadialGradient(leftArmX, armY, 0, leftArmX, armY, 75);
+            leftArmpitGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
+            leftArmpitGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = leftArmpitGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            const neckY = isBack ? (isFemale ? 54 : 52) : (isFemale ? 86 : 82);
+            const neckShadowGrad = ctx.createRadialGradient(256, neckY, 0, 256, neckY, 120);
+            neckShadowGrad.addColorStop(0, 'rgba(0,0,0,0.25)');
+            neckShadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = neckShadowGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            if (isFemale) {
+                drawEmbossedFold(ctx, 106, 335, 185, 320, 260, 345, 0.18, 0.08);
+                drawEmbossedFold(ctx, 406, 360, 325, 350, 252, 375, 0.18, 0.08);
+                drawEmbossedFold(ctx, 100, 415, 195, 400, 280, 430, 0.16, 0.07);
+                drawEmbossedFold(ctx, 412, 435, 315, 425, 230, 450, 0.16, 0.07);
+                drawEmbossedFold(ctx, 102, 215, 185, 225, 245, 200, 0.16, 0.09);
+                drawEmbossedFold(ctx, 410, 215, 327, 225, 267, 200, 0.16, 0.09);
+            } else {
+                drawEmbossedFold(ctx, 80, 320, 180, 305, 260, 335, 0.20, 0.10);
+                drawEmbossedFold(ctx, 432, 350, 330, 340, 250, 365, 0.20, 0.10);
+                drawEmbossedFold(ctx, 80, 410, 190, 395, 280, 425, 0.18, 0.08);
+                drawEmbossedFold(ctx, 432, 430, 320, 420, 225, 445, 0.18, 0.08);
+                drawEmbossedFold(ctx, 90, 210, 180, 225, 245, 195, 0.18, 0.10);
+                drawEmbossedFold(ctx, 422, 210, 332, 225, 267, 195, 0.18, 0.10);
+            }
+        }
 
         ctx.globalCompositeOperation = 'screen';
-        const highlightGrad = ctx.createLinearGradient(120, 0, 320, 0);
+        const highlightGrad = ctx.createLinearGradient(120, 0, 392, 0);
         highlightGrad.addColorStop(0, 'rgba(255,255,255,0)');
-        highlightGrad.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+        highlightGrad.addColorStop(0.35, 'rgba(255,255,255,0.06)');
+        highlightGrad.addColorStop(0.5, 'rgba(255,255,255,0.09)');
+        highlightGrad.addColorStop(0.65, 'rgba(255,255,255,0.06)');
         highlightGrad.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = highlightGrad;
         ctx.fillRect(0, 0, 512, 512);
 
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(365, 80); ctx.lineTo(348, 168); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(147, 80); ctx.lineTo(164, 168); ctx.stroke();
+        ctx.restore();
 
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-        ctx.beginPath();
-        ctx.moveTo(216, 50); ctx.quadraticCurveTo(256, 36, 296, 50); ctx.quadraticCurveTo(256, 60, 216, 50);
-        ctx.closePath(); ctx.fill();
+        // Seams and stitches matching 2D Studio
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scaleFactor, scaleFactor);
+
+        function drawNeedleStitches(x1, y1, x2, y2) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([2, 3]);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.lineWidth = 1.6;
+
+        if (isTshirt) {
+            if (isFemale) {
+                ctx.beginPath();
+                ctx.moveTo(128, 206);
+                ctx.bezierCurveTo(134, 275, 146, 340, 146, 365);
+                ctx.bezierCurveTo(146, 395, 140, 445, 138, 486);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(384, 206);
+                ctx.bezierCurveTo(378, 275, 366, 340, 366, 365);
+                ctx.bezierCurveTo(366, 395, 372, 445, 374, 486);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(48, 180);
+                ctx.quadraticCurveTo(90, 195, 128, 206);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(464, 180);
+                ctx.quadraticCurveTo(422, 195, 384, 206);
+                ctx.stroke();
+
+                drawNeedleStitches(36, 100, 49, 175);
+                drawNeedleStitches(476, 100, 463, 175);
+                drawNeedleStitches(120, 34, 185, 36);
+                drawNeedleStitches(392, 34, 327, 36);
+
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.moveTo(140, 474);
+                ctx.quadraticCurveTo(256, 482, 372, 474);
+                ctx.stroke();
+                ctx.restore();
+
+                if (!isBack) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+                    ctx.beginPath();
+                    ctx.moveTo(185, 36);
+                    ctx.quadraticCurveTo(256, 56, 327, 36);
+                    ctx.quadraticCurveTo(256, 28, 185, 36);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                    ctx.lineWidth = 1.5;
+                    for (let x = 192; x <= 320; x += 6) {
+                        let dx = (x - 256) / 70;
+                        let yFront = 80 - 38 * (1 - dx * dx);
+                        ctx.beginPath();
+                        ctx.moveTo(x, yFront - 4);
+                        ctx.lineTo(x, yFront + 2);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 3.8;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 36);
+                    ctx.quadraticCurveTo(210, 76, 256, 80);
+                    ctx.quadraticCurveTo(302, 76, 327, 36);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 36);
+                    ctx.quadraticCurveTo(210, 76, 256, 80);
+                    ctx.quadraticCurveTo(302, 76, 327, 36);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 3.8;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 36);
+                    ctx.quadraticCurveTo(210, 40, 256, 40);
+                    ctx.quadraticCurveTo(302, 40, 327, 36);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 36);
+                    ctx.quadraticCurveTo(210, 40, 256, 40);
+                    ctx.quadraticCurveTo(302, 40, 327, 36);
+                    ctx.stroke();
+                }
+            } else {
+                ctx.beginPath(); ctx.moveTo(123, 210); ctx.lineTo(145, 486); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(389, 210); ctx.lineTo(367, 486); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(31, 185); ctx.quadraticCurveTo(80, 200, 123, 210); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(481, 185); ctx.quadraticCurveTo(432, 200, 389, 210); ctx.stroke();
+
+                drawNeedleStitches(19, 95, 33, 180);
+                drawNeedleStitches(493, 95, 479, 180);
+                drawNeedleStitches(112, 30, 185, 34);
+                drawNeedleStitches(400, 30, 327, 34);
+
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.moveTo(147, 474);
+                ctx.quadraticCurveTo(256, 482, 365, 474);
+                ctx.stroke();
+                ctx.restore();
+
+                if (!isBack) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+                    ctx.beginPath();
+                    ctx.moveTo(185, 34);
+                    ctx.quadraticCurveTo(256, 54, 327, 34);
+                    ctx.quadraticCurveTo(256, 26, 185, 34);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                    ctx.lineWidth = 1.5;
+                    for (let x = 192; x <= 320; x += 6) {
+                        let dx = (x - 256) / 70;
+                        let yFront = 75 - 38 * (1 - dx * dx);
+                        ctx.beginPath();
+                        ctx.moveTo(x, yFront - 4);
+                        ctx.lineTo(x, yFront + 2);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 4.0;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 34);
+                    ctx.quadraticCurveTo(210, 72, 256, 75);
+                    ctx.quadraticCurveTo(302, 72, 327, 34);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 34);
+                    ctx.quadraticCurveTo(210, 72, 256, 75);
+                    ctx.quadraticCurveTo(302, 72, 327, 34);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 4.0;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 34);
+                    ctx.quadraticCurveTo(210, 38, 256, 38);
+                    ctx.quadraticCurveTo(302, 38, 327, 34);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(185, 34);
+                    ctx.quadraticCurveTo(210, 38, 256, 38);
+                    ctx.quadraticCurveTo(302, 38, 327, 34);
+                    ctx.stroke();
+                }
+            }
+        } else {
+            if (isFemale) {
+                ctx.beginPath();
+                ctx.moveTo(84, 192);
+                ctx.bezierCurveTo(90, 260, 106, 310, 106, 350);
+                ctx.bezierCurveTo(106, 390, 98, 435, 94, 468);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(428, 192);
+                ctx.bezierCurveTo(422, 260, 406, 310, 406, 350);
+                ctx.bezierCurveTo(406, 390, 414, 435, 418, 468);
+                ctx.stroke();
+
+                drawNeedleStitches(134, 62, 180, 48);
+                drawNeedleStitches(378, 62, 332, 48);
+                drawNeedleStitches(132, 74, 88, 192);
+                drawNeedleStitches(380, 74, 424, 192);
+
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.moveTo(96, 456);
+                ctx.quadraticCurveTo(256, 470, 416, 456);
+                ctx.stroke();
+                ctx.restore();
+
+                if (!isBack) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+                    ctx.beginPath();
+                    ctx.moveTo(180, 48);
+                    ctx.quadraticCurveTo(256, 72, 332, 48);
+                    ctx.quadraticCurveTo(256, 36, 180, 48);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                    ctx.lineWidth = 1.5;
+                    for (let x = 188; x <= 324; x += 6) {
+                        let dx = (x - 256) / 72;
+                        let yFront = 86 - 38 * (1 - dx * dx);
+                        ctx.beginPath();
+                        ctx.moveTo(x, yFront - 4);
+                        ctx.lineTo(x, yFront + 2);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.moveTo(180, 48);
+                    ctx.quadraticCurveTo(208, 84, 256, 86);
+                    ctx.quadraticCurveTo(304, 84, 332, 48);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(180, 48);
+                    ctx.quadraticCurveTo(208, 84, 256, 86);
+                    ctx.quadraticCurveTo(304, 84, 332, 48);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.moveTo(180, 48);
+                    ctx.quadraticCurveTo(208, 54, 256, 54);
+                    ctx.quadraticCurveTo(304, 54, 332, 48);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(180, 48);
+                    ctx.quadraticCurveTo(208, 54, 256, 54);
+                    ctx.quadraticCurveTo(304, 54, 332, 48);
+                    ctx.stroke();
+                }
+            } else {
+                ctx.beginPath(); ctx.moveTo(66, 185); ctx.lineTo(76, 468); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(446, 185); ctx.lineTo(436, 468); ctx.stroke();
+
+                drawNeedleStitches(122, 60, 172, 44);
+                drawNeedleStitches(390, 60, 340, 44);
+                drawNeedleStitches(120, 72, 70, 185);
+                drawNeedleStitches(392, 72, 442, 185);
+
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.moveTo(78, 456);
+                ctx.quadraticCurveTo(256, 470, 434, 456);
+                ctx.stroke();
+                ctx.restore();
+
+                if (!isBack) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+                    ctx.beginPath();
+                    ctx.moveTo(172, 44);
+                    ctx.quadraticCurveTo(256, 68, 340, 44);
+                    ctx.quadraticCurveTo(256, 32, 172, 44);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                    ctx.lineWidth = 1.5;
+                    for (let x = 180; x <= 332; x += 6) {
+                        let dx = (x - 256) / 76;
+                        let yFront = 82 - 38 * (1 - dx * dx);
+                        ctx.beginPath();
+                        ctx.moveTo(x, yFront - 4);
+                        ctx.lineTo(x, yFront + 2);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.moveTo(172, 44);
+                    ctx.quadraticCurveTo(208, 80, 256, 82);
+                    ctx.quadraticCurveTo(304, 80, 340, 44);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(172, 44);
+                    ctx.quadraticCurveTo(208, 80, 256, 82);
+                    ctx.quadraticCurveTo(304, 80, 340, 44);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.moveTo(172, 44);
+                    ctx.quadraticCurveTo(205, 52, 256, 52);
+                    ctx.quadraticCurveTo(307, 52, 340, 44);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(172, 44);
+                    ctx.quadraticCurveTo(205, 52, 256, 52);
+                    ctx.quadraticCurveTo(307, 52, 340, 44);
+                    ctx.stroke();
+                }
+            }
+        }
 
         ctx.restore();
     }
@@ -1416,8 +2085,13 @@ window.OrderPreview = (function () {
         const frontCanvas = document.getElementById(`${prefix}-canvas-front-${order.id}`);
         const backCanvas = document.getElementById(`${prefix}-canvas-back-${order.id}`);
 
-        if (frontCanvas) renderView2D(frontCanvas, specs, false, currentPiece);
-        if (backCanvas) renderView2D(backCanvas, specs, true, currentPiece);
+        const drawOrderViews = () => {
+            const p = ordersPieceCache[pieceKey] || specs.piece || 'full';
+            if (frontCanvas) renderView2D(frontCanvas, specs, false, p);
+            if (backCanvas) renderView2D(backCanvas, specs, true, p);
+        };
+        drawOrderViews();
+        ensureCustomFontLoaded(specs.customFont, drawOrderViews);
     }
 
     function switchPiece(orderId, piece, prefix = 'ord') {
@@ -1435,15 +2109,20 @@ window.OrderPreview = (function () {
         const frontCanvas = document.getElementById(`${prefix}-canvas-front-${orderId}`);
         const backCanvas = document.getElementById(`${prefix}-canvas-back-${orderId}`);
 
-        if (frontCanvas) renderView2D(frontCanvas, specs, false, piece);
-        if (backCanvas) renderView2D(backCanvas, specs, true, piece);
+        const drawSwitchedViews = () => {
+            if (frontCanvas) renderView2D(frontCanvas, specs, false, piece);
+            if (backCanvas) renderView2D(backCanvas, specs, true, piece);
+        };
+        drawSwitchedViews();
+        ensureCustomFontLoaded(specs.customFont, drawSwitchedViews);
 
         // Update labels
         const pieceName = piece === 'full' ? 'Full Kit' : (piece === 'jersey' ? 'Jersey Only' : 'Shorts Only');
+        const fitLabel = specs.isFemale ? "Women's" : "Men's";
         const lblFront = document.getElementById(`${prefix}-lbl-piece-front-${orderId}`);
         const lblBack = document.getElementById(`${prefix}-lbl-piece-back-${orderId}`);
-        if (lblFront) lblFront.textContent = pieceName;
-        if (lblBack) lblBack.textContent = pieceName;
+        if (lblFront) lblFront.textContent = `${pieceName} · ${fitLabel}`;
+        if (lblBack) lblBack.textContent = `${pieceName} · ${fitLabel}`;
 
         // Update button active styles
         ['full', 'jersey', 'shorts'].forEach(p => {
@@ -1470,7 +2149,9 @@ window.OrderPreview = (function () {
             if (canvas) {
                 const specs = parseOrderNotes(order.notes, order);
                 const thumbPiece = specs.piece || 'full';
-                renderView2D(canvas, specs, false, thumbPiece);
+                const drawThumb = () => renderView2D(canvas, specs, false, thumbPiece);
+                drawThumb();
+                ensureCustomFontLoaded(specs.customFont, drawThumb);
             }
         });
     }
