@@ -14,7 +14,10 @@ def create_order(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    return order_service.place_order(db, current_user["id"], payload)
+    order, error = order_service.place_order(db, current_user["id"], payload)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    return order
 
 @router.get("/my", response_model=List[OrderResponse])
 def my_orders(
@@ -81,9 +84,10 @@ def restore_order(
     db: Session = Depends(get_db),
     current_user = Depends(require_owner)
 ):
-    order = order_service.restore_order(db, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+    order, error = order_service.restore_order(db, order_id)
+    if error:
+        status_code = 404 if error == "Order not found" else 400
+        raise HTTPException(status_code=status_code, detail=error)
     return {"message": "Order restored", "order_id": order_id}
 
 @router.delete("/{order_id}/permanent")

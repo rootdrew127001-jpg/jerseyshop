@@ -734,6 +734,10 @@
                         <p class="font-bold text-white capitalize" id="summaryFinish">-</p>
                     </div>
                     <div>
+                        <p class="text-slate-400">Fabric Material</p>
+                        <p class="font-bold text-indigo-300" id="summaryFabric">Dri-FIT</p>
+                    </div>
+                    <div>
                         <p class="text-slate-400">Badge Logo</p>
                         <p class="font-bold text-white capitalize" id="summaryLogo">-</p>
                     </div>
@@ -935,6 +939,9 @@
 
             <!-- Price Summary -->
             <div class="bg-indigo-600/20 border border-indigo-500/30 rounded-2xl p-4 mb-6 space-y-3">
+                <div id="checkoutStockBanner" class="p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-xs font-bold text-emerald-300">
+                    Fabric Stock: Dri-FIT — checking availability...
+                </div>
                 <div id="tierProgressBanner" class="p-2.5 rounded-xl bg-indigo-950/70 border border-indigo-600/40 text-xs font-bold text-indigo-200">
                     Add 4 more jerseys to unlock 8% Team Discount!
                 </div>
@@ -1373,6 +1380,19 @@
                         <span>T-Shirt Jersey</span>
                         <span class="text-[9px] text-slate-400 font-normal mt-0.5">With Sleeves</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- Fabric & Stock Availability Selector (Item #3) -->
+            <div class="space-y-2 pb-3 border-b border-slate-700/40">
+                <div class="flex justify-between items-center">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Fabric / Material Stock</p>
+                    <span id="lblActiveFabric" class="text-[9px] font-bold text-indigo-400 uppercase tracking-wider">Dri-FIT</span>
+                </div>
+                <div id="fabricCardsContainer" class="space-y-1.5">
+                    <div class="p-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-[11px] text-slate-400">
+                        Loading fabric availability...
+                    </div>
                 </div>
             </div>
 
@@ -2174,7 +2194,7 @@
     </div>
 
     <script type="module">
-    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261124_dynamic_modal_pricing';
+    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261125_fabric_stock';
     initEditor();
      setTimeout(function() {
          const c = document.getElementById('canvasFront2D');
@@ -2457,6 +2477,7 @@
             jersey_type: pricing.jersey_type,
             outfit_piece: pricing.outfit_piece || design.viewPiece || 'full',
             finish: pricing.finish,
+            fabric_type: design.fabricType || 'Dri-FIT',
             has_shorts: pricing.has_shorts,
             size: size,
             quantity: pricing.quantity,
@@ -2498,6 +2519,7 @@
                 </div>
                 <p class="font-bold text-white">${garmentTitle}</p>
                 <p class="text-xs text-slate-400 mt-0.5">${sizeBreakdown}</p>
+                <p class="text-xs text-indigo-300 font-semibold mt-1">Fabric: ${context.fabric_type || 'Dri-FIT'}</p>
             </div>
             <div class="border-t border-slate-600 pt-3">
                 <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Ship To</p>
@@ -2594,6 +2616,7 @@
                     document.getElementById('paidSection').style.display = 'block';
                     document.getElementById('paidOrderId').textContent = 
                         `Order #${currentOrderId} · PayPal: ${data.orderID}`;
+                    if (typeof window.loadFabricStocks === 'function') window.loadFabricStocks();
                 } else {
                     alert('Payment verification failed: ' + (result.detail || 'Try again'));
                 }
@@ -3042,6 +3065,175 @@
         if (typeof window.syncModalPricing === 'function') {
             window.syncModalPricing();
         }
+        if (typeof window.updateCheckoutStockBanner === 'function') {
+            window.updateCheckoutStockBanner(p.quantity);
+        }
+    };
+
+    window.fabricStockList = [];
+
+    function findFabricEntry(nameOrCode) {
+        const key = String(nameOrCode || 'Dri-FIT').trim().toLowerCase();
+        return (window.fabricStockList || []).find(f =>
+            String(f.code || '').toLowerCase() === key || String(f.name || '').toLowerCase() === key
+        ) || null;
+    }
+
+    function isFabricSelectable(f) {
+        return Boolean(f && f.is_active && Number(f.stock_qty || 0) > 0);
+    }
+
+    window.renderFabricCards = function() {
+        const container = document.getElementById('fabricCardsContainer');
+        const lblActive = document.getElementById('lblActiveFabric');
+        const design = getCurrentDesign();
+        const activeName = design.fabricType || 'Dri-FIT';
+        const activeRec = findFabricEntry(activeName);
+
+        if (lblActive) {
+            lblActive.textContent = activeRec ? activeRec.name : activeName;
+        }
+        const sumFabEl = document.getElementById('summaryFabric');
+        if (sumFabEl) {
+            sumFabEl.textContent = activeRec
+                ? `${activeRec.name} (${activeRec.stock_qty} left)`
+                : activeName;
+        }
+
+        if (!container) return;
+        if (!window.fabricStockList || !window.fabricStockList.length) {
+            container.innerHTML = '<div class="p-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-[11px] text-slate-400">Loading fabric availability...</div>';
+            return;
+        }
+
+        container.innerHTML = window.fabricStockList.map(f => {
+            const selectable = isFabricSelectable(f);
+            const isSelected = activeRec ? (activeRec.code === f.code) : (String(activeName).toLowerCase() === String(f.name).toLowerCase());
+            const badgeCls = f.status === 'in_stock'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : (f.status === 'low_stock'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : 'bg-red-500/15 text-red-300 border-red-500/30');
+            const badgeText = f.status === 'in_stock'
+                ? `In Stock · ${f.stock_qty}`
+                : (f.status === 'low_stock'
+                    ? `Low Stock · ${f.stock_qty} left`
+                    : (f.is_active ? 'Out of Stock' : 'Unavailable'));
+            const cardCls = !selectable
+                ? 'w-full text-left p-2.5 rounded-xl border border-slate-700/50 bg-slate-900/40 opacity-50 cursor-not-allowed transition'
+                : (isSelected
+                    ? 'w-full text-left p-2.5 rounded-xl border border-indigo-500 bg-indigo-600/25 ring-1 ring-indigo-500/70 shadow-md shadow-indigo-950/30 text-white cursor-pointer transition'
+                    : 'w-full text-left p-2.5 rounded-xl border border-slate-700/80 bg-slate-900/75 hover:border-indigo-500/60 hover:bg-slate-800 text-slate-200 cursor-pointer transition');
+
+            return `
+                <button type="button" ${selectable ? `onclick="selectDesignFabric('${f.code}')"` : 'disabled'}
+                    class="${cardCls}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold ${selectable ? 'text-white' : 'text-slate-400'}">${f.name}</span>
+                        <span class="text-[9px] font-black px-2 py-0.5 rounded-full border shrink-0 ${badgeCls}">${badgeText}</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-0.5">${f.description || ''}</p>
+                </button>
+            `;
+        }).join('');
+    };
+
+    window._syncFabricUI = function() {
+        window.renderFabricCards();
+        if (typeof window.updateCheckoutStockBanner === 'function') {
+            window.updateCheckoutStockBanner();
+        }
+    };
+
+    window.selectDesignFabric = function(code) {
+        const f = findFabricEntry(code);
+        if (!isFabricSelectable(f)) return;
+        if (typeof window.setDesignFabric === 'function') {
+            window.setDesignFabric(f.name);
+        } else if (window.currentDesign) {
+            window.currentDesign.fabricType = f.name;
+        }
+        window.renderFabricCards();
+        if (typeof window.updateCheckoutStockBanner === 'function') {
+            window.updateCheckoutStockBanner();
+        }
+    };
+
+    window.validateCheckoutFabricStock = function(qty) {
+        if (!window.fabricStockList || !window.fabricStockList.length) return '';
+        const design = getCurrentDesign();
+        const fabricName = design.fabricType || 'Dri-FIT';
+        const f = findFabricEntry(fabricName);
+        if (!f) return `Selected fabric "${fabricName}" is not available.`;
+        if (!isFabricSelectable(f)) {
+            return `${f.name} is currently out of stock. Please pick another available fabric in the studio sidebar.`;
+        }
+        const needed = Math.max(parseInt(qty, 10) || 1, 1);
+        if (needed > Number(f.stock_qty || 0)) {
+            return `Insufficient ${f.name} stock: requested ${needed}, only ${f.stock_qty} available.`;
+        }
+        return '';
+    };
+
+    window.updateCheckoutStockBanner = function(explicitQty) {
+        const banner = document.getElementById('checkoutStockBanner');
+        const submitBtn = document.getElementById('submitOrderBtn');
+        const design = getCurrentDesign();
+        const f = findFabricEntry(design.fabricType || 'Dri-FIT');
+        const qty = explicitQty !== undefined
+            ? Math.max(parseInt(explicitQty, 10) || 1, 1)
+            : (window.checkoutOrderMode === 'team'
+                ? Math.max((window.teamRosterList || []).length, 1)
+                : Math.max(parseInt(document.getElementById('orderQuantity')?.value, 10) || 1, 1));
+
+        const sumFabEl = document.getElementById('summaryFabric');
+        if (sumFabEl) {
+            sumFabEl.textContent = f ? `${f.name} (${f.stock_qty} left)` : (design.fabricType || 'Dri-FIT');
+        }
+        if (!banner || !f) return;
+
+        const err = window.validateCheckoutFabricStock(qty);
+        if (err) {
+            banner.textContent = `🚫 ${err}`;
+            banner.className = 'p-2.5 rounded-xl bg-red-950/70 border border-red-500/50 text-xs font-bold text-red-300';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        } else {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+            if (f.status === 'low_stock') {
+                banner.textContent = `⚠️ Fabric: ${f.name} — Low Stock (${f.stock_qty} kits remaining)`;
+                banner.className = 'p-2.5 rounded-xl bg-amber-950/70 border border-amber-500/50 text-xs font-bold text-amber-300';
+            } else {
+                banner.textContent = `✅ Fabric: ${f.name} — In Stock (${f.stock_qty} kits available)`;
+                banner.className = 'p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-xs font-bold text-emerald-300';
+            }
+        }
+    };
+
+    window.loadFabricStocks = async function() {
+        try {
+            const res = await fetch('/pricing/fabrics');
+            if (!res.ok) return;
+            const data = await res.json();
+            window.fabricStockList = data.fabrics || [];
+            const design = getCurrentDesign();
+            const currentRec = findFabricEntry(design.fabricType || 'Dri-FIT');
+            if (!isFabricSelectable(currentRec)) {
+                const firstAvail = window.fabricStockList.find(isFabricSelectable);
+                if (firstAvail && typeof window.setDesignFabric === 'function') {
+                    window.setDesignFabric(firstAvail.name);
+                }
+            }
+            window.renderFabricCards();
+            window.updateCheckoutStockBanner();
+        } catch (e) {
+            console.error('Failed to load fabric stock:', e);
+        }
     };
 
     window.loadPricingConfig = async function() {
@@ -3094,6 +3286,11 @@
         document.getElementById('summaryTertiaryColor').style.background = design.tertiaryColor || '#ffffff';
         document.getElementById('summaryTertiaryColorText').textContent = design.tertiaryColor || '#ffffff';
         document.getElementById('summaryFinish').textContent = design.finish || 'matte';
+        const elFabric = document.getElementById('summaryFabric');
+        if (elFabric) {
+            const fRec = findFabricEntry(design.fabricType || 'Dri-FIT');
+            elFabric.textContent = fRec ? `${fRec.name} (${fRec.stock_qty} left)` : (design.fabricType || 'Dri-FIT');
+        }
         document.getElementById('summaryLogo').textContent = design.logo || 'none';
         document.getElementById('summaryFont').textContent = design.font || 'athletic';
         const elGender = document.getElementById('summaryGender');
@@ -3107,6 +3304,7 @@
         document.getElementById('summarySponsor').textContent = design.sponsorText || 'None';
         prefillShippingDetails();
         loadPricingConfig();
+        loadFabricStocks();
         updatePrice();
         if (typeof renderTeamRosterUI === 'function') renderTeamRosterUI();
         document.getElementById('orderModal').style.display = 'flex';
@@ -3199,6 +3397,14 @@
 
     window.reviewCheckout = function() {
         const context = getCheckoutContext();
+        const stockErr = window.validateCheckoutFabricStock ? window.validateCheckoutFabricStock(context.quantity) : '';
+
+        if (stockErr) {
+            const errEl = document.getElementById('orderError');
+            errEl.textContent = stockErr;
+            errEl.classList.remove('hidden');
+            return;
+        }
 
         if (context.shippingError) {
             const errEl = document.getElementById('orderError');
@@ -3219,6 +3425,16 @@
         if (!token) { location.href = '/index.html?redirect=editor'; return; }
 
         const context = getCheckoutContext();
+        const stockErr = window.validateCheckoutFabricStock ? window.validateCheckoutFabricStock(context.quantity) : '';
+
+        if (stockErr) {
+            document.getElementById('checkoutReviewModal').style.display = 'none';
+            document.getElementById('orderModal').style.display = 'flex';
+            const errEl = document.getElementById('orderError');
+            errEl.textContent = stockErr;
+            errEl.classList.remove('hidden');
+            return;
+        }
 
         if (context.shippingError) {
             document.getElementById('checkoutReviewModal').style.display = 'none';
@@ -3250,6 +3466,7 @@
                     base_color: context.design.baseColor,
                     accent_color: context.design.accentColor,
                     pattern: context.design.pattern,
+                    fabric_type: context.fabric_type || 'Dri-FIT',
                     order_type: context.order_type,
                     jersey_type: context.jersey_type,
                     outfit_piece: context.outfit_piece || 'full',
@@ -3263,13 +3480,14 @@
                     shipping_fee: context.shipping_fee,
                     roster: context.roster,
                     ...context.shipping,
-                    notes: `OrderType: ${context.order_type} | Piece: ${context.outfit_piece === 'shorts' ? 'Shorts Only' : (context.outfit_piece === 'jersey' ? 'Jersey Only' : 'Full Kit')} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} (${context.design.logoSize ?? 60}px) | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
+                    notes: `OrderType: ${context.order_type} | Piece: ${context.outfit_piece === 'shorts' ? 'Shorts Only' : (context.outfit_piece === 'jersey' ? 'Jersey Only' : 'Full Kit')} | Fit: ${context.design.gender === 'female' ? "Women's Fit" : "Men's Athletic Fit"} | JerseyType: ${context.design.jerseyType || 'sleeveless'} | Size: ${context.size} | Finish: ${context.design.finish || 'matte'} | Fabric: ${context.fabric_type || 'Dri-FIT'} | Shorts: [Match: ${context.design.matchJerseyColors !== false} | Base: ${context.design.shortsBaseColor || context.design.baseColor} | Accent: ${context.design.shortsAccentColor || context.design.accentColor} | Logo: ${context.design.showShortsLogo !== false} | Num: ${context.design.showShortsNumber !== false} | Text: "${context.design.shortsText || ''}" (Show: ${!!context.design.showShortsText})] | ShortsCoords: [Num: ${context.design.shortsNumberX ?? 127},${context.design.shortsNumberY ?? 385} (${context.design.shortsNumberSize || 54}px) | Logo: ${context.design.shortsLogoX ?? 385},${context.design.shortsLogoY ?? 385} (${context.design.shortsLogoSize || 46}px) | Text: ${context.design.shortsTextX ?? 385},${context.design.shortsTextY ?? 320} (${context.design.shortsTextSize || 32}px)] | Logo: ${context.design.logo || 'none'} | Font: ${context.design.font || 'athletic'} | CustomFont: ${context.design.customFont || 'None'} | NumSize: F-${context.design.frontNumberSize || context.design.numberSize || 140}/B-${context.design.backNumberSize || context.design.numberSize || 140} | Outline: ${context.design.outlineWeight || 8} | Coordinates: [F-Logo: ${context.design.logoX ?? 256},${context.design.logoY ?? 150} (${context.design.logoSize ?? 60}px) | F-Sponsor: ${context.design.sponsorX ?? 256},${context.design.sponsorY ?? 220} | F-Num: ${context.design.numberX ?? 256},${context.design.numberY ?? 340} | F-Team: ${context.design.teamX ?? 256},${context.design.teamY ?? 90} | B-Name: ${context.design.backNameX ?? 256},${context.design.backNameY ?? 380} | B-Num: ${context.design.backNumberX ?? 256},${context.design.backNumberY ?? 290}] | Tertiary: ${context.design.tertiaryColor || '#ffffff'} | Sponsor: ${context.design.sponsorText || 'None'} (Show: ${context.design.showSponsor}) | FrontText: ${context.design.frontText || 'None'} (Show: ${context.design.showFrontText}) | BackName: ${context.design.backName || 'None'} (Show: ${context.design.showBackText}) | FrontNum: (Show: ${context.design.showFrontNumber}) | BackNum: (Show: ${context.design.showBackNumber})${context.notes ? ' | Notes: ' + context.notes : ''}`
                 })
             });
 
             const data = await res.json();
 
             if (res.ok) {
+                if (typeof window.loadFabricStocks === 'function') window.loadFabricStocks();
                 currentOrderId = data.id;
                 currentTotal = Number(data.price) || context.total;
 
@@ -3314,6 +3532,7 @@
                     renderPayPalButton(data.id, currentTotal);
                 }
             } else {
+                if (typeof window.loadFabricStocks === 'function') window.loadFabricStocks();
                 const errEl = document.getElementById('reviewError');
                 errEl.textContent = data.detail || 'Order failed. Try again.';
                 errEl.classList.remove('hidden');
@@ -3413,6 +3632,7 @@
     window.addEventListener('modelyx:theme:change', updateStudioThemeUI);
     window.addEventListener('DOMContentLoaded', () => {
         window.loadPricingConfig();
+        window.loadFabricStocks();
         updateStudioThemeUI();
         const role = localStorage.getItem('modelyx_user_role');
         const setup = localStorage.getItem('modelyx_shipping_setup');

@@ -42,6 +42,8 @@ class Order(Base):
     base_color = Column(String(20), nullable=True)
     accent_color = Column(String(20), nullable=True)
     pattern = Column(String(50), nullable=True)
+    fabric_type = Column(String(50), nullable=True, default="Dri-FIT")
+    fabric_deducted = Column(Integer, nullable=False, default=0)
     quantity = Column(Integer, default=1)
     price = Column(Float, default=0.0)
     shipping_fee = Column(Float, default=0.0)
@@ -161,3 +163,16 @@ class ChatCannedResponse(Base):
     title = Column(String(100), nullable=False)
     message = Column(Text, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
+
+
+class FabricStock(Base):
+    __tablename__ = "fabric_stocks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(50), unique=True, nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    description = Column(String(255), nullable=True)
+    stock_qty = Column(Integer, nullable=False, default=0)
+    low_stock_threshold = Column(Integer, nullable=False, default=15)
+    is_active = Column(Integer, nullable=False, default=1)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())

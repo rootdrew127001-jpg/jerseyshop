@@ -1,6 +1,42 @@
 import json
 from sqlalchemy.orm import Session
-from app.models.models import PricingSetting
+from app.models.models import PricingSetting, FabricStock
+
+DEFAULT_FABRICS = [
+    {
+        "code": "drifit",
+        "name": "Dri-FIT",
+        "description": "High-performance moisture-wicking athletic knit",
+        "stock_qty": 120,
+        "low_stock_threshold": 15,
+        "is_active": 1,
+    },
+    {
+        "code": "microfiber",
+        "name": "Microfiber Polyester",
+        "description": "Lightweight ultra-soft smooth pro jersey weave",
+        "stock_qty": 95,
+        "low_stock_threshold": 15,
+        "is_active": 1,
+    },
+    {
+        "code": "mesh",
+        "name": "Polyester Mesh",
+        "description": "Breathable open-cell aerated pro mesh",
+        "stock_qty": 45,
+        "low_stock_threshold": 15,
+        "is_active": 1,
+    },
+]
+
+FABRIC_ALIASES = {
+    "drifit": "drifit",
+    "drifitfabric": "drifit",
+    "microfiber": "microfiber",
+    "microfiberpolyester": "microfiber",
+    "mesh": "mesh",
+    "polyestermesh": "mesh",
+}
 
 DEFAULT_PRICING = {
     "sleeveless_base": 850.0,
@@ -234,3 +270,110 @@ def calculate_order_pricing(
             "free_shipping_min_qty": free_shipping_min
         }
     }
+
+
+def ensure_default_fabrics(db: Session):
+    """Seed default athletic jersey fabrics into fabric_stocks if missing."""
+    try:
+        existing_codes = {r.code for r in db.query(FabricStock).all()}
+        added = False
+        for item in DEFAULT_FABRICS:
+            if item["code"] not in existing_codes:
+                db.add(FabricStock(**item))
+                added = True
+        if added:
+            db.commit()
+    except Exception:
+        db.rollback()
+
+
+def serialize_fabric(row: FabricStock) -> dict:
+    """Serialize FabricStock row with computed stock status badge metadata."""
+    qty = max(int(row.stock_qty or 0), 0)
+    threshold = max(int(row.low_stock_threshold or 15), 1)
+    active = bool(int(row.is_active if row.is_active is not None else 1))
+
+    if not active or qty <= 0:
+        status_key = "out_of_stock"
+        status_label = "Out of Stock" if active and qty <= 0 else "Unavailable"
+    elif qty <= threshold:
+        status_key = "low_stock"
+        status_label = f"Low Stock ({qty} left)"
+    else:
+        status_key = "in_stock"
+        status_label = f"In Stock ({qty} available)"
+
+    return {
+        "id": row.id,
+        "code": row.code,
+        "name": row.name,
+        "description": row.description or "",
+        "stock_qty": qty,
+        "low_stock_threshold": threshold,
+        "is_active": active,
+        "status": status_key,
+        "status_label": status_label,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+def resolve_fabric_row(db: Session, identifier: str = "Dri-FIT", for_update: bool = False):
+    """Look up a FabricStock row by code or name (case/punctuation insensitive)."""
+    ensure_default_fabrics(db)
+    raw = (identifier or "drifit").strip()
+    norm = "".join(ch for ch in raw.lower() if ch.isalnum())
+    canonical_code = FABRIC_ALIASES.get(norm, norm)
+
+    q = db.query(FabricStock)
+    if for_update:
+        q = q.with_for_update()
+
+    row = q.filter(FabricStock.code == canonical_code).first()
+    if row:
+        return row
+
+    all_q = db.query(FabricStock)
+    if for_update:
+        all_q = all_q.with_for_update()
+    for candidate in all_q.all():
+        cand_norm = "".join(ch for ch in (candidate.name or "").lower() if ch.isalnum())
+        if cand_norm == norm or candidate.code.lower() == raw.lower():
+            return candidate
+    return None
+
+
+def get_fabrics_list(db: Session) -> list:
+    """Return all configured fabrics sorted by ID with availability states."""
+    ensure_default_fabrics(db)
+    rows = db.query(FabricStock).order_by(FabricStock.id.asc()).all()
+    return [serialize_fabric(r) for r in rows]
+
+
+def update_fabric_stock(db: Session, fabric_id: int, updates: dict):
+    """Update stock count, low-stock threshold, or active flag for a fabric."""
+    ensure_default_fabrics(db)
+    row = db.query(FabricStock).filter(FabricStock.id == fabric_id).with_for_update().first()
+    if not row:
+        return None, "Fabric not found"
+
+    if updates.get("delta") is not None:
+        new_qty = max(0, int(row.stock_qty or 0) + int(updates["delta"]))
+        row.stock_qty = new_qty
+    elif updates.get("stock_qty") is not None:
+        val = int(updates["stock_qty"])
+        if val < 0:
+            return None, "Stock quantity cannot be negative"
+        row.stock_qty = val
+
+    if updates.get("low_stock_threshold") is not None:
+        thresh = int(updates["low_stock_threshold"])
+        if thresh < 1:
+            return None, "Low stock threshold must be at least 1"
+        row.low_stock_threshold = thresh
+
+    if updates.get("is_active") is not None:
+        row.is_active = 1 if int(updates["is_active"]) else 0
+
+    db.commit()
+    db.refresh(row)
+    return serialize_fabric(row), None

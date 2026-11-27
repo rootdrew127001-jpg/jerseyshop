@@ -50,6 +50,7 @@ class OrderCreate(BaseModel):
     base_color: Optional[str] = None
     accent_color: Optional[str] = None
     pattern: Optional[str] = None
+    fabric_type: Optional[str] = "Dri-FIT"
     order_type: Optional[str] = "single"
     jersey_type: Optional[str] = "sleeveless"
     finish: Optional[str] = "matte"
@@ -91,6 +92,7 @@ class OrderResponse(BaseModel):
     base_color: Optional[str]
     accent_color: Optional[str]
     pattern: Optional[str]
+    fabric_type: Optional[str] = "Dri-FIT"
     order_type: Optional[str] = "single"
     quantity: int
     price: float
@@ -136,6 +138,13 @@ class AIRequest(BaseModel):
     
 class CancelOrderRequest(BaseModel):
     reason: Optional[str] = None
+
+
+class FabricStockUpdate(BaseModel):
+    stock_qty: Optional[int] = None
+    low_stock_threshold: Optional[int] = None
+    is_active: Optional[int] = None
+    delta: Optional[int] = None
 
 class NotificationResponse(BaseModel):
     id: int

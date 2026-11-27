@@ -57,6 +57,7 @@ let currentDesign = {
     logo: 'none',
     font: 'athletic',
     finish: 'matte',
+    fabricType: 'Dri-FIT',
     showroom: 'cyber',
     frontText: 'TEAM',
     backName: 'PLAYER',
@@ -107,6 +108,15 @@ export function initEditor() {
     window.currentDesign = currentDesign;
     window.applyDesign = applyDesign;
     window.syncUI = syncUI;
+    window.setDesignFabric = (fabricName) => {
+        currentDesign.fabricType = fabricName || 'Dri-FIT';
+        try {
+            sessionStorage.setItem('modelyx_editor_draft', JSON.stringify(currentDesign));
+        } catch (e) {}
+        if (typeof window._syncFabricUI === 'function') {
+            window._syncFabricUI(currentDesign.fabricType);
+        }
+    };
     window.setMannequinSkin = setMannequinSkin;
     window.PRESET_SKINS = PRESET_SKINS;
     window.switchModel = (gender, type) => {
@@ -1436,6 +1446,9 @@ function syncUI(design) {
             badge2D.className = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 flex items-center gap-1 shadow-sm shadow-indigo-500/20';
             badge2D.innerHTML = '👨 Men\'s Fit';
         }
+    }
+    if (typeof window._syncFabricUI === 'function') {
+        window._syncFabricUI(design.fabricType || 'Dri-FIT');
     }
 
     const jType = design.jerseyType || 'sleeveless';

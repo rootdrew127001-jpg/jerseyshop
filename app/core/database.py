@@ -84,6 +84,8 @@ ORDER_COLUMN_DEFINITIONS = {
     "auto_completed": "INT DEFAULT 0",
     "cancelled_by_role": "VARCHAR(50) NULL",
     "payment_method": "VARCHAR(50) DEFAULT 'PayPal'",
+    "fabric_type": "VARCHAR(50) DEFAULT 'Dri-FIT'",
+    "fabric_deducted": "INT DEFAULT 0",
 }
 
 USER_COLUMN_DEFINITIONS = {
@@ -139,6 +141,27 @@ def ensure_chat_tables():
         if "order_id" not in msg_cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE chat_messages ADD COLUMN order_id INT NULL"))
+
+def ensure_fabric_stock_table():
+    from app.models.models import FabricStock
+    FabricStock.__table__.create(bind=engine, checkfirst=True)
+    inspector = inspect(engine)
+    if inspector.has_table("fabric_stocks"):
+        cols = {col["name"] for col in inspector.get_columns("fabric_stocks")}
+        missing = [
+            (col_name, col_def)
+            for col_name, col_def in [
+                ("description", "VARCHAR(255) NULL"),
+                ("stock_qty", "INT NOT NULL DEFAULT 0"),
+                ("low_stock_threshold", "INT NOT NULL DEFAULT 15"),
+                ("is_active", "INT NOT NULL DEFAULT 1"),
+            ]
+            if col_name not in cols
+        ]
+        if missing:
+            with engine.begin() as conn:
+                for col_name, col_def in missing:
+                    conn.execute(text(f"ALTER TABLE fabric_stocks ADD COLUMN {col_name} {col_def}"))
 
 def get_db():
     db = SessionLocal()

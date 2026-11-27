@@ -6,6 +6,32 @@ from app.models.models import Order, OrderItem
 from app.schemas.schemas import OrderCreate
 from app.services import notification_service, pricing_service
 
+def _reserve_fabric_stock(db: Session, fabric_identifier: str, qty: int):
+    """Lock and deduct stock_qty from the chosen fabric. Returns (fabric, error)."""
+    needed = max(int(qty or 1), 1)
+    fabric = pricing_service.resolve_fabric_row(db, fabric_identifier or "Dri-FIT", for_update=True)
+    if not fabric:
+        return None, f"Selected fabric '{fabric_identifier}' is not available."
+    if not int(fabric.is_active if fabric.is_active is not None else 1):
+        return None, f"{fabric.name} is currently out of stock."
+    available = max(int(fabric.stock_qty or 0), 0)
+    if available < needed:
+        return None, f"Insufficient {fabric.name} stock: requested {needed}, only {available} available."
+    fabric.stock_qty = available - needed
+    return fabric, None
+
+
+def _restore_order_fabric_stock(db: Session, order: Order):
+    """Restore reserved fabric stock once when an unfulfilled order is cancelled or removed."""
+    if not order or int(getattr(order, "fabric_deducted", 0) or 0) != 1:
+        return
+    qty = max(int(order.quantity or 0), 0)
+    fabric = pricing_service.resolve_fabric_row(db, order.fabric_type or "Dri-FIT", for_update=True)
+    if fabric and qty > 0:
+        fabric.stock_qty = max(int(fabric.stock_qty or 0), 0) + qty
+    order.fabric_deducted = 0
+
+
 def place_order(db: Session, user_id: int, payload: OrderCreate):
     pricing = pricing_service.get_pricing_dict(db)
     
@@ -15,6 +41,11 @@ def place_order(db: Session, user_id: int, payload: OrderCreate):
     
     qty = len(roster_list) if (is_team_order and len(roster_list) > 0) else max(int(payload.quantity or 1), 1)
     
+    reserved_fabric, stock_error = _reserve_fabric_stock(db, payload.fabric_type or "Dri-FIT", qty)
+    if stock_error:
+        db.rollback()
+        return None, stock_error
+
     piece = (getattr(payload, 'outfit_piece', None) or ('shorts' if payload.jersey_type == 'shorts' else ('full' if payload.has_shorts else 'jersey'))).lower()
     breakdown = pricing_service.calculate_order_pricing(
         jersey_type=payload.jersey_type or "sleeveless",
@@ -24,6 +55,7 @@ def place_order(db: Session, user_id: int, payload: OrderCreate):
         pricing=pricing,
         outfit_piece=piece
     )
+    breakdown["fabric_type"] = reserved_fabric.name
     
     roster_json = json.dumps([item.dict() for item in roster_list]) if roster_list else None
     breakdown_json = json.dumps(breakdown)
@@ -38,6 +70,8 @@ def place_order(db: Session, user_id: int, payload: OrderCreate):
         base_color=payload.base_color,
         accent_color=payload.accent_color,
         pattern=payload.pattern,
+        fabric_type=reserved_fabric.name,
+        fabric_deducted=1,
         order_type=order_type,
         quantity=qty,
         price=breakdown["total"],
@@ -60,8 +94,7 @@ def place_order(db: Session, user_id: int, payload: OrderCreate):
         status="Pending Review"
     )
     db.add(order)
-    db.commit()
-    db.refresh(order)
+    db.flush()
 
     effective_unit_price = breakdown["effective_unit_price"]
     if roster_list:
@@ -88,7 +121,7 @@ def place_order(db: Session, user_id: int, payload: OrderCreate):
     db.commit()
     db.refresh(order)
 
-    return order
+    return order, None
 
 def apply_auto_completion(db: Session):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -205,6 +238,9 @@ def remove_order(db: Session, order_id: int, actor_name: str = "Admin", reason: 
                 resolved_actor = f"{actor_user.name} ({actor_role})"
     elif "owner" in actor_name.lower():
         actor_role = "Owner"
+    previous_status = order.status
+    if previous_status != "Completed":
+        _restore_order_fabric_stock(db, order)
     order.status = "Cancelled"
     order.is_deleted = 0
     order.cancelled_by_role = actor_role
@@ -221,7 +257,16 @@ def remove_order(db: Session, order_id: int, actor_name: str = "Admin", reason: 
 def restore_order(db: Session, order_id: int):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
-        return None
+        return None, "Order not found"
+    if order.status == "Cancelled" and int(getattr(order, "fabric_deducted", 0) or 0) == 0:
+        reserved_fabric, stock_error = _reserve_fabric_stock(
+            db, order.fabric_type or "Dri-FIT", max(int(order.quantity or 1), 1)
+        )
+        if stock_error:
+            db.rollback()
+            return None, f"Cannot restore order: {stock_error}"
+        order.fabric_type = reserved_fabric.name
+        order.fabric_deducted = 1
     order.status = "Pending Review"
     order.is_deleted = 0
     order.cancelled_by_role = None
@@ -236,12 +281,14 @@ def restore_order(db: Session, order_id: int):
         order.cancelled_reason = None
     db.commit()
     db.refresh(order)
-    return order
+    return order, None
 
 def permanent_delete_order(db: Session, order_id: int):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         return None
+    if order.status != "Completed":
+        _restore_order_fabric_stock(db, order)
     db.delete(order)
     db.commit()
     return True
@@ -265,6 +312,7 @@ def cancel_order_by_customer(db: Session, order_id: int, user_id: int, reason: s
     if len(clean_reason) > 1000:
         return None, "Cancellation reason must be 1000 characters or fewer"
 
+    _restore_order_fabric_stock(db, order)
     order.status = "Cancelled"
     order.is_deleted = 0
     order.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -309,6 +357,7 @@ def cancel_order_by_admin(db: Session, order_id: int, admin_id: int, reason: str
     if order.status != "Pending Review":
         return None, f"Only 'Pending Review' orders can be rejected. This order is already '{order.status}'."
 
+    _restore_order_fabric_stock(db, order)
     order.status = "Cancelled"
     order.is_deleted = 0
     order.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)

@@ -49,6 +49,7 @@ window.OrderPreview = (function () {
         const defaults = {
             size: 'M',
             finish: 'matte',
+            fabricType: (order && order.fabric_type) ? order.fabric_type : 'Dri-FIT',
             logo: 'none',
             font: 'athletic',
             customFont: 'None',
@@ -203,6 +204,7 @@ window.OrderPreview = (function () {
 
         const size = getVal('Size'); if (size) result.size = size;
         const finish = getVal('Finish'); if (finish) result.finish = finish;
+        const fabric = getVal('Fabric'); if (fabric && (!order || !order.fabric_type)) result.fabricType = fabric;
         const logo = getVal('Logo'); if (logo) result.logo = logo.toLowerCase();
         const font = getVal('Font'); if (font) result.font = font.toLowerCase();
         const customFont = getVal('CustomFont'); if (customFont) result.customFont = customFont;
@@ -2026,6 +2028,7 @@ window.OrderPreview = (function () {
                     <div class="bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/50">
                         <p class="text-[10px] text-slate-400 font-bold uppercase">Size &amp; Finish</p>
                         <p class="font-bold text-white mt-0.5"><span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-black">${specs.size}</span> · <span class="capitalize text-slate-300">${specs.finish}</span></p>
+                        <p class="text-[10px] text-indigo-300 font-semibold mt-0.5">Fabric: ${specs.fabricType || 'Dri-FIT'}</p>
                     </div>
 
                     <div class="bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/50">
