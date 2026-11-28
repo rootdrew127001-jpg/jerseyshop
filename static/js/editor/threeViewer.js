@@ -307,7 +307,7 @@ function applyTorsoConformalUVs(geometry, isBack = false, customBBox = null, cus
         ? customCenterZ
         : (minZ + maxZ) / 2;
 
-    const isTshirtWithSleeves = (rangeX > rangeZ * 2.2);
+    const isTshirtWithSleeves = (rangeX > rangeZ * 2.15) || currentModelType === 'tshirt';
 
     let torsoRx = rangeX / 2;
     if (isTshirtWithSleeves) {
@@ -816,6 +816,16 @@ export function triggerShowcaseSpin(durationMs = 2800) {
 let currentModelType = 'sleeveless';
 let currentGender = 'male';
 
+const FEMALE_TSHIRT_PART_ROLES = {
+    tripo_part_0: 'hair',
+    tripo_part_1: 'body',
+    tripo_part_2: 'tshirt',
+    tripo_part_4: 'shorts',
+    tripo_part_10: 'eye',
+    tripo_part_11: 'eye',
+    tripo_part_30: 'eye'
+};
+
 /**
  * Loads the active 3D jersey model from static/assets/models/{male|female}/.
  * Performs clean resource disposal on the previous model to prevent WebGL memory leaks,
@@ -823,7 +833,7 @@ let currentGender = 'male';
  *
  * Supported silhouette styles:
  *  - 'sleeveless': Athletic basketball tank top (male/trey.glb or female/(Female)+Sleeveless+Basketball+Jersey.glb)
- *  - 'tshirt': Regular crewneck jersey with sleeves
+ *  - 'tshirt': Regular crewneck jersey with sleeves (male/Regular+T-Shirt+Jersey+With+Sleeves.glb or female/tshirt female model.glb)
  *
  * @param {'sleeveless'|'tshirt'} jerseyType - Target silhouette model to load
  * @param {'male'|'female'} gender - Target mannequin gender fit
@@ -834,7 +844,9 @@ export function loadJerseyModel(jerseyType = 'sleeveless', gender = 'male') {
 
     let modelPath = '';
     if (gender === 'female') {
-        modelPath = '/static/assets/models/female/(Female)+Sleeveless+Basketball+Jersey.glb?v=' + Date.now();
+        modelPath = (jerseyType === 'tshirt')
+            ? '/static/assets/models/female/tshirt%20female%20model.glb?v=' + Date.now()
+            : '/static/assets/models/female/(Female)+Sleeveless+Basketball+Jersey.glb?v=' + Date.now();
     } else {
         modelPath = (jerseyType === 'tshirt')
             ? '/static/assets/models/male/Regular+T-Shirt+Jersey+With+Sleeves.glb?v=' + Date.now()
@@ -899,11 +911,16 @@ function tryLoadGLB(path) {
                 }
             });
 
+            const isFemaleTshirtTripo = path.includes('tshirt%20female%20model.glb') || path.includes('tshirt female model.glb');
+
             allMeshes.forEach((child) => {
                 child.castShadow = true;
                 child.receiveShadow = true;
-                const name = child.name.toLowerCase().trim();
-                console.log('Mesh found:', child.name, child.isSkinnedMesh ? '(Skinned)' : '');
+                const rawName = child.name.toLowerCase().trim();
+                const name = (isFemaleTshirtTripo && FEMALE_TSHIRT_PART_ROLES[rawName])
+                    ? FEMALE_TSHIRT_PART_ROLES[rawName]
+                    : rawName;
+                console.log('Mesh found:', child.name, '->', name, child.isSkinnedMesh ? '(Skinned)' : '');
 
                 // Jersey / shirt / tshirt / jersey mesh
                 if (name === 'jersey_front') {
@@ -914,7 +931,7 @@ function tryLoadGLB(path) {
                     child.material = cleanMaterial('#4F46E5');
                     applyTorsoConformalUVs(child.geometry, true);
                     meshParts['jersey_back'] = child;
-                } else if (name === 'shirt' || name === 'tshirt' || name === 'jersey' || name === 'jersey_body' || name === 'torso') {
+                } else if (name === 'shirt' || name === 'tshirt' || name === 't-shirt' || name === 'jersey' || name === 'jersey_body' || name === 'torso') {
                     shirtMeshFound = child;
                 // Shorts
                 } else if (name === 'short' || name === 'shorts') {
@@ -924,7 +941,7 @@ function tryLoadGLB(path) {
                     child.material = cleanMaterial('#ffffff');
                     trimMeshes.push(child);
                     meshParts[child.name] = child;
-                // Hair
+                // Hair & Eyes
                 } else if (name === 'hair') {
                     child.material = new THREE.MeshStandardMaterial({
                         color: '#18181b',
@@ -932,6 +949,13 @@ function tryLoadGLB(path) {
                         metalness: 0.1
                     });
                     meshParts['hair'] = child;
+                } else if (name === 'eye' || name.includes('eye')) {
+                    child.material = new THREE.MeshStandardMaterial({
+                        color: '#111827',
+                        roughness: 0.25,
+                        metalness: 0.05
+                    });
+                    meshParts[child.name] = child;
                 // Body / skin / head / limbs / mannequin
                 } else if (name === 'head' || name === 'body' || name.includes('hand') || name.includes('leg') || name.includes('limb') || name.includes('arm') || name.includes('mannequin') || name.includes('skin') || name.includes('human')) {
                     const skin = PRESET_SKINS[resolveSkinKey(currentSkinKey)] || PRESET_SKINS['black'];

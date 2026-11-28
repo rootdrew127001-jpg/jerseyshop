@@ -693,8 +693,28 @@
             </div>
 
             <!-- Design Summary -->
-            <div class="bg-slate-700/50 rounded-2xl p-4 mb-6">
-                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Design Summary</p>
+            <div class="bg-slate-700/50 rounded-2xl p-4 mb-6 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-600/60">
+                    <div>
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Ordering Piece</p>
+                        <p class="text-xs font-bold text-white" id="summaryOrderPieceLabel">Full Kit (Jersey + Shorts)</p>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-600/60">
+                        <button type="button" id="modalBtnPieceFull" onclick="window._updatePieceUI && window._updatePieceUI('full')"
+                            class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition bg-indigo-600 text-white cursor-pointer">
+                            🎽🩳 Full Kit
+                        </button>
+                        <button type="button" id="modalBtnPieceJersey" onclick="window._updatePieceUI && window._updatePieceUI('jersey')"
+                            class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white cursor-pointer">
+                            🎽 Jersey
+                        </button>
+                        <button type="button" id="modalBtnPieceShorts" onclick="window._updatePieceUI && window._updatePieceUI('shorts')"
+                            class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white cursor-pointer">
+                            🩳 Shorts
+                        </button>
+                    </div>
+                </div>
+                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Design Summary</p>
                 <div class="grid grid-cols-2 gap-3 text-xs">
                     <div>
                         <p class="text-slate-400">Team / Name</p>
@@ -1816,7 +1836,7 @@
 
                     <!-- Quick 3D Focus Shorts Button -->
                     <button id="btnSidebarFocusShorts" type="button" class="w-full bg-slate-700/80 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-2 px-3 rounded-xl transition text-xs border border-slate-600/50 flex items-center justify-center gap-2 cursor-pointer">
-                        <span>🔍 View &amp; Focus Shorts in 3D</span>
+                        <span>🔍 Zoom 3D Camera on Shorts</span>
                     </button>
                 </div>
             </details>
@@ -2194,7 +2214,7 @@
     </div>
 
     <script type="module">
-    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261125_fabric_stock';
+    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261128_shorts_piece_sync';
     initEditor();
      setTimeout(function() {
          const c = document.getElementById('canvasFront2D');
@@ -2276,12 +2296,17 @@
         }
         const urlParams = new URLSearchParams(window.location.search);
         const urlPiece = urlParams.get('piece');
+        const savedChosen = sessionStorage.getItem('modelyx_product_chosen');
         if (urlPiece && ['full', 'jersey', 'shorts'].includes(urlPiece)) {
             sessionStorage.setItem('modelyx_product_chosen', urlPiece);
             if (typeof window._updatePieceUI === 'function') {
                 window._updatePieceUI(urlPiece);
             }
-        } else if (!sessionStorage.getItem('modelyx_product_chosen')) {
+        } else if (savedChosen && ['full', 'jersey', 'shorts'].includes(savedChosen)) {
+            if (typeof window._updatePieceUI === 'function') {
+                window._updatePieceUI(savedChosen);
+            }
+        } else {
             window.openProductSelectModal();
         }
     }, 200);
@@ -3251,6 +3276,40 @@
         }
     };
 
+    window._syncOrderModalPieceUI = function(piece) {
+        const cleanPiece = ['full', 'jersey', 'shorts'].includes(piece) ? piece : 'full';
+        const lbl = document.getElementById('summaryOrderPieceLabel');
+        if (lbl) {
+            lbl.textContent = cleanPiece === 'shorts'
+                ? 'Shorts Only (Top excluded from order)'
+                : (cleanPiece === 'jersey' ? 'Jersey Top Only (Shorts excluded)' : 'Full Kit (Jersey + Shorts)');
+        }
+        [
+            { id: 'modalBtnPieceFull', key: 'full' },
+            { id: 'modalBtnPieceJersey', key: 'jersey' },
+            { id: 'modalBtnPieceShorts', key: 'shorts' }
+        ].forEach(({ id, key }) => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            btn.className = (cleanPiece === key)
+                ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition bg-indigo-600 text-white shadow cursor-pointer'
+                : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition text-slate-400 hover:text-white cursor-pointer';
+        });
+        const design = getCurrentDesign();
+        const elJType = document.getElementById('summaryJerseyType');
+        if (elJType) {
+            elJType.textContent = cleanPiece === 'shorts'
+                ? 'None (Shorts Only)'
+                : (design.jerseyType === 'tshirt' ? 'T-Shirt (With Sleeves)' : 'Sleeveless (Tank Top)');
+        }
+        const elTeam = document.getElementById('summaryTeam');
+        if (elTeam) {
+            elTeam.textContent = cleanPiece === 'shorts'
+                ? (design.showShortsText && design.shortsText ? `${design.shortsText} (Leg)` : 'Shorts Only')
+                : `${design.frontText || '-'} / ${design.backName || '-'}`;
+        }
+    };
+
     window.openOrderModal = function() {
         const token = localStorage.getItem('modelyx_token');
         if (!token) { location.href = '/index.html?redirect=editor'; return; }
@@ -3302,6 +3361,7 @@
             elShorts.textContent = (design.matchJerseyColors !== false) ? 'Matching Jersey Kit' : `Custom Colors (${design.shortsBaseColor || design.baseColor})`;
         }
         document.getElementById('summarySponsor').textContent = design.sponsorText || 'None';
+        window._syncOrderModalPieceUI(design.viewPiece || 'full');
         prefillShippingDetails();
         loadPricingConfig();
         loadFabricStocks();

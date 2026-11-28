@@ -1,4 +1,4 @@
-import { initViewer, loadJerseyModel, setPartColor, setTrimColor, applyTextureToPanel, applyTextureToBack, applyTextureToShortsFront, applyTextureToShortsBack, applyMaterialFinish, changeEnvironment, playAnimation, getAvailableAnimations, getCurrentAnimation, fitCameraToObject, setCameraAngle, setCameraFocus, triggerShowcaseSpin, setMannequinSkin, getCurrentMannequinSkin, PRESET_SKINS } from './threeViewer.js?v=20261025_parity_fix';
+import { initViewer, loadJerseyModel, setPartColor, setTrimColor, applyTextureToPanel, applyTextureToBack, applyTextureToShortsFront, applyTextureToShortsBack, applyMaterialFinish, changeEnvironment, playAnimation, getAvailableAnimations, getCurrentAnimation, fitCameraToObject, setCameraAngle, setCameraFocus, triggerShowcaseSpin, setMannequinSkin, getCurrentMannequinSkin, PRESET_SKINS } from './threeViewer.js?v=20261128_female_tshirt';
 import { buildTexture, buildBackTexture, buildShortsTexture, buildShortsBackTexture, renderJersey2D, renderJersey2DSide, renderShorts2D, renderShorts2DSide, renderUniform2D, renderUniform2DSide } from './textureBuilder.js?v=20261025_parity_fix';
 import { generateRandomDesign } from './randomDesign.js';
 import { GOOGLE_FONTS } from './googleFontsList.js';
@@ -90,6 +90,12 @@ export function initEditor() {
             console.error('Failed to parse draft', e);
         }
     }
+    const savedChosenPiece = sessionStorage.getItem('modelyx_product_chosen');
+    if (!currentDesign.viewPiece && ['full', 'jersey', 'shorts'].includes(savedChosenPiece)) {
+        currentDesign.viewPiece = savedChosenPiece;
+    } else if (['full', 'jersey', 'shorts'].includes(savedChosenPiece) && (!savedDraft || currentDesign.viewPiece === 'full')) {
+        currentDesign.viewPiece = savedChosenPiece;
+    }
 
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('scanned') === '1') {
@@ -130,6 +136,9 @@ export function initEditor() {
 
     generateParameterizedPatterns();
     initViewer('jerseyCanvas');
+    if (currentDesign.gender === 'female' || currentDesign.jerseyType === 'tshirt') {
+        loadJerseyModel(currentDesign.jerseyType || 'sleeveless', currentDesign.gender || 'male');
+    }
     applyDesign(currentDesign);
     changeEnvironment(currentDesign.showroom);
     syncUI(currentDesign);
@@ -138,6 +147,13 @@ export function initEditor() {
     window.addEventListener('viewer:ready', () => {
         applyDesign(currentDesign);
         setMannequinSkin(currentDesign.skinTone || 'black');
+        const activePiece = currentDesign.viewPiece || 'full';
+        if (activePiece !== 'full') {
+            setCameraFocus(activePiece);
+            if (typeof window._setActiveFocusBtn === 'function') {
+                window._setActiveFocusBtn(activePiece);
+            }
+        }
     });
 }
 
@@ -172,6 +188,7 @@ function bindControls() {
     if (genderMale) {
         genderMale.addEventListener('click', () => {
             updateGenderUI('male');
+            try { sessionStorage.setItem('modelyx_editor_draft', JSON.stringify(currentDesign)); } catch (e) {}
             loadJerseyModel(currentDesign.jerseyType, 'male');
             applyDesign(currentDesign);
         });
@@ -179,6 +196,7 @@ function bindControls() {
     if (genderFemale) {
         genderFemale.addEventListener('click', () => {
             updateGenderUI('female');
+            try { sessionStorage.setItem('modelyx_editor_draft', JSON.stringify(currentDesign)); } catch (e) {}
             loadJerseyModel(currentDesign.jerseyType, 'female');
             applyDesign(currentDesign);
         });
@@ -213,6 +231,7 @@ function bindControls() {
     if (typeSleeveless) {
         typeSleeveless.addEventListener('click', () => {
             updateJerseyTypeUI('sleeveless');
+            try { sessionStorage.setItem('modelyx_editor_draft', JSON.stringify(currentDesign)); } catch (e) {}
             loadJerseyModel('sleeveless', currentDesign.gender);
             applyDesign(currentDesign);
         });
@@ -220,6 +239,7 @@ function bindControls() {
     if (typeTshirt) {
         typeTshirt.addEventListener('click', () => {
             updateJerseyTypeUI('tshirt');
+            try { sessionStorage.setItem('modelyx_editor_draft', JSON.stringify(currentDesign)); } catch (e) {}
             loadJerseyModel('tshirt', currentDesign.gender);
             applyDesign(currentDesign);
         });
@@ -1083,14 +1103,20 @@ function bindControls() {
     window._setActiveFocusBtn = setActiveFocusBtn;
 
     function updatePieceUI(piece) {
-        currentDesign.viewPiece = piece;
+        const cleanPiece = ['full', 'jersey', 'shorts'].includes(piece) ? piece : 'full';
+        currentDesign.viewPiece = cleanPiece;
+        try {
+            sessionStorage.setItem('modelyx_product_chosen', cleanPiece);
+            sessionStorage.setItem('modelyx_editor_draft', JSON.stringify(currentDesign));
+        } catch (e) {}
+
         [
             { btn: btnPieceFull, id: 'full' },
             { btn: btnPieceJersey, id: 'jersey' },
             { btn: btnPieceShorts, id: 'shorts' }
         ].forEach(({ btn, id }) => {
             if (btn) {
-                if (piece === id) {
+                if (cleanPiece === id) {
                     btn.className = 'px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white transition';
                 } else {
                     btn.className = 'px-3 py-1.5 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition';
@@ -1110,7 +1136,7 @@ function bindControls() {
             { btn: sideBtnPieceShorts, id: 'shorts' }
         ].forEach(({ btn, id }) => {
             if (btn) {
-                if (piece === id) {
+                if (cleanPiece === id) {
                     btn.className = 'flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
                 } else {
                     btn.className = 'flex flex-col items-center justify-center p-2 rounded-xl text-xs font-bold transition border bg-slate-700/80 hover:bg-slate-700 border-slate-600/50 text-slate-300 cursor-pointer';
@@ -1119,11 +1145,15 @@ function bindControls() {
         });
 
         if (lblOutfitPiece) {
-            lblOutfitPiece.textContent = (piece === 'shorts') ? 'Shorts Only' : ((piece === 'jersey') ? 'Jersey Only' : 'Full Kit');
+            lblOutfitPiece.textContent = (cleanPiece === 'shorts') ? 'Shorts Only' : ((cleanPiece === 'jersey') ? 'Jersey Only' : 'Full Kit');
         }
 
-        setActiveFocusBtn(piece);
-        setCameraFocus(piece);
+        if (typeof window._syncOrderModalPieceUI === 'function') {
+            window._syncOrderModalPieceUI(cleanPiece);
+        }
+
+        setActiveFocusBtn(cleanPiece);
+        setCameraFocus(cleanPiece);
         applyDesign(currentDesign);
         if (typeof window.updatePrice === 'function') {
             window.updatePrice();
@@ -1298,7 +1328,7 @@ function bindControls() {
             const btn3D = document.getElementById('btnView3D');
             if (btn3D) btn3D.click();
             setCameraFocus('shorts');
-            setActiveFocusBtn('shorts');
+            setActiveFocusBtn(currentDesign.viewPiece || 'full');
         });
     }
 }
