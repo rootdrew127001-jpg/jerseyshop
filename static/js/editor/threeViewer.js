@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 let scene, camera, renderer, controls;
 let meshParts = {};
 let jerseyGroup = null;
+let activeLoadRequestId = 0;
 let showroomGroup = null;
 let fabricBumpTexture = null;
 let carbonBumpTexture = null;
@@ -54,7 +55,7 @@ export function resolveSkinKey(key) {
 
 let currentSkinKey = 'black';
 
-export function initViewer(canvasId) {
+export function initViewer(canvasId, initialJerseyType = 'sleeveless', initialGender = 'male') {
     const canvas = document.getElementById(canvasId);
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
@@ -118,8 +119,8 @@ export function initViewer(canvasId) {
     // 8. Set Default Cyber Showroom
     changeEnvironment('cyber');
 
-    // 9. Load the 3D model
-    loadJerseyModel('sleeveless');
+    // 9. Load only the initial target 3D model
+    loadJerseyModel(initialJerseyType || 'sleeveless', initialGender || 'male');
 
     // Resize handler
     window.addEventListener('resize', () => {
@@ -308,10 +309,11 @@ function applyTorsoConformalUVs(geometry, isBack = false, customBBox = null, cus
         : (minZ + maxZ) / 2;
 
     const isTshirtWithSleeves = (rangeX > rangeZ * 2.15) || currentModelType === 'tshirt';
+    const hasExtendedSleeves = rangeX > rangeZ * 1.8;
 
     let torsoRx = rangeX / 2;
-    if (isTshirtWithSleeves) {
-        torsoRx = rangeX * 0.26;
+    if (hasExtendedSleeves) {
+        torsoRx = rangeX * 0.27;
     }
     const torsoRz = rangeZ / 2;
 
@@ -386,9 +388,10 @@ function applyTorsoConformalUVs(geometry, isBack = false, customBBox = null, cus
                 u = 0.50 - sign * tHoriz * uHalf;
             }
         } else {
-            // Regular T-Shirt with Sleeves
-            if (Math.abs(dx) <= torsoRx * 1.15) {
-                const nx = Math.min(1.0, Math.abs(dx) / (torsoRx || 1));
+            // T-Shirt with horizontally extended sleeves (continuous UV transition at torsoRx)
+            const absDx = Math.abs(dx);
+            if (!hasExtendedSleeves || absDx <= torsoRx) {
+                const nx = Math.min(1.0, absDx / (torsoRx || 1));
                 const nz = Math.max(0.0, Math.abs(dz) / (torsoRz || 1));
                 const phi = Math.atan2(nx, Math.max(1e-4, nz));
                 const normPhi = phi / (Math.PI / 2);
@@ -402,12 +405,17 @@ function applyTorsoConformalUVs(geometry, isBack = false, customBBox = null, cus
                     u = 0.50 - sign * tHoriz * uHalf;
                 }
             } else {
+                const sleeveStartFront = 0.50 + uHalf;
+                const sleeveStartBack = 0.50 - uHalf;
+                const sleeveWidthU = Math.max(0.04, 0.98 - sleeveStartFront);
                 if (dx > 0) {
-                    const sleeveT = Math.min(1.0, Math.max(0.0, (dx - torsoRx) / ((maxX - torsoRx) || 1)));
-                    u = (!isBack) ? (0.72 + sleeveT * 0.25) : (0.28 - sleeveT * 0.25);
+                    const spanRight = Math.max(1e-4, (maxX - centerX) - torsoRx);
+                    const sleeveT = Math.min(1.0, Math.max(0.0, (dx - torsoRx) / spanRight));
+                    u = (!isBack) ? (sleeveStartFront + sleeveT * sleeveWidthU) : (sleeveStartBack - sleeveT * sleeveWidthU);
                 } else {
-                    const sleeveT = Math.min(1.0, Math.max(0.0, (-dx - torsoRx) / ((-minX - torsoRx) || 1)));
-                    u = (!isBack) ? (0.28 - sleeveT * 0.25) : (0.72 + sleeveT * 0.25);
+                    const spanLeft = Math.max(1e-4, (centerX - minX) - torsoRx);
+                    const sleeveT = Math.min(1.0, Math.max(0.0, (-dx - torsoRx) / spanLeft));
+                    u = (!isBack) ? (sleeveStartBack - sleeveT * sleeveWidthU) : (sleeveStartFront + sleeveT * sleeveWidthU);
                 }
             }
         }
@@ -855,30 +863,49 @@ export function loadJerseyModel(jerseyType = 'sleeveless', gender = 'male') {
     tryLoadGLB(modelPath);
 }
 
+function disposeObject3D(obj) {
+    if (!obj) return;
+    if (obj.parent) obj.parent.remove(obj);
+    obj.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+            if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+            else child.material.dispose();
+        }
+    });
+}
+
+function clearActiveJerseyGroup() {
+    if (jerseyGroup) {
+        disposeObject3D(jerseyGroup);
+        jerseyGroup = null;
+    }
+    if (scene) {
+        const staleRoots = scene.children.filter(c => c && c.userData && c.userData.isJerseyModelRoot);
+        staleRoots.forEach(disposeObject3D);
+    }
+    meshParts = {};
+}
+
 function tryLoadGLB(path) {
+    const requestId = ++activeLoadRequestId;
     const loader = new GLTFLoader();
     showLoadingUI(true);
-
-    if (jerseyGroup) {
-        scene.remove(jerseyGroup);
-        jerseyGroup.traverse((child) => {
-            if (child.geometry) child.geometry.dispose();
-            if (child.material) {
-                if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
-                else child.material.dispose();
-            }
-        });
-        jerseyGroup = null;
-        meshParts = {};
-    }
+    clearActiveJerseyGroup();
 
     loader.load(
         path,
         (gltf) => {
+            if (requestId !== activeLoadRequestId) {
+                disposeObject3D(gltf.scene);
+                return;
+            }
             console.log('GLB loaded successfully from:', path);
             showLoadingUI(false);
+            clearActiveJerseyGroup();
 
             jerseyGroup = gltf.scene;
+            jerseyGroup.userData.isJerseyModelRoot = true;
 
             jerseyGroup.updateMatrixWorld(true);
             const box = new THREE.Box3().setFromObject(jerseyGroup);
@@ -1023,10 +1050,12 @@ function tryLoadGLB(path) {
             window.dispatchEvent(new Event('viewer:ready'));
         },
         (progress) => {
-            const percent = Math.round((progress.loaded / progress.total) * 100);
+            if (requestId !== activeLoadRequestId) return;
+            const percent = progress.total ? Math.round((progress.loaded / progress.total) * 100) : 0;
             updateLoadingProgress(percent);
         },
         (error) => {
+            if (requestId !== activeLoadRequestId) return;
             console.warn('GLB failed to load from ' + path + ', trying fallback:', error);
             showLoadingUI(false);
             if (currentGender === 'female' && currentModelType === 'tshirt') {

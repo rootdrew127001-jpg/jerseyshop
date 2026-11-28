@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Numeric, Text
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
@@ -176,3 +177,21 @@ class FabricStock(Base):
     low_stock_threshold = Column(Integer, nullable=False, default=15)
     is_active = Column(Integer, nullable=False, default=1)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class DesignDraft(Base):
+    __tablename__ = "design_drafts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    product_type = Column(String(20), nullable=False, default="full")
+    gender = Column(String(20), nullable=True, default="male")
+    jersey_type = Column(String(20), nullable=True, default="sleeveless")
+    fabric_type = Column(String(50), nullable=True, default="Dri-FIT")
+    design_data = Column(Text().with_variant(LONGTEXT, "mysql"), nullable=False)
+    preview_image = Column(Text().with_variant(LONGTEXT, "mysql"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    user = relationship("User", backref="design_drafts")

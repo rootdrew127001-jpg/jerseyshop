@@ -109,8 +109,15 @@
                 </div>
                 <div class="bg-slate-900 dark:bg-slate-800 border border-slate-800 dark:border-slate-700 rounded-[2.5rem] p-10 card-h transition relative overflow-hidden group shadow-2xl">
                     <h4 class="text-3xl font-black text-white">3D Studio Pro</h4>
-                    <p class="text-slate-400 mt-3">Rotate 360°, customize name & number live.</p>
-                    <button onclick="location.href='editor.html'" class="mt-8 bg-white dark:bg-slate-100 text-slate-900 px-8 py-3.5 rounded-2xl font-bold hover:bg-slate-200 cursor-pointer">Open Studio</button>
+                    <p class="text-slate-400 mt-3">Rotate 360°, customize name & number live, or resume saved drafts.</p>
+                    <div class="mt-8 flex flex-wrap items-center gap-3">
+                        <button onclick="location.href='editor.html'" class="bg-white dark:bg-slate-100 text-slate-900 px-8 py-3.5 rounded-2xl font-bold hover:bg-slate-200 cursor-pointer">Open Studio</button>
+                        <button onclick="location.href='editor.html?openDrafts=1'" class="bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-400/40 text-indigo-200 px-6 py-3.5 rounded-2xl font-bold cursor-pointer transition flex items-center gap-2">
+                            <span>📁</span>
+                            <span>Draft Box</span>
+                            <span id="dashDraftCount" class="px-2 py-0.5 text-xs font-black rounded-full bg-indigo-500 text-white">0</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -232,8 +239,30 @@
                 $('scanHexMain').innerText = color;
             }
             loadNotifications();
+            loadDashboardDraftCount();
             setInterval(loadNotifications, 30000);
         };
+
+        async function loadDashboardDraftCount() {
+            const el = $('dashDraftCount');
+            if (!el) return;
+            let count = 0;
+            try {
+                if (token) {
+                    const res = await fetch('/drafts/', {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        count = (data.drafts || []).length;
+                    }
+                } else {
+                    const local = JSON.parse(localStorage.getItem('modelyx_guest_drafts') || '[]');
+                    count = Array.isArray(local) ? local.length : 0;
+                }
+            } catch (e) {}
+            el.textContent = count;
+        }
     </script>
 </body>
 </html>

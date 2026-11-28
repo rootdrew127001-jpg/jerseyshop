@@ -1060,6 +1060,10 @@
                         class="w-full bg-indigo-600 text-white font-bold py-3 rounded-2xl text-sm">
                         Track Order
                     </button>
+                    <button type="button" onclick="saveOrderedDesignToDrafts()"
+                        class="w-full bg-slate-800 hover:bg-slate-700 border border-indigo-500/40 text-indigo-200 hover:text-white font-bold py-3 rounded-2xl text-sm transition cursor-pointer">
+                        💾 Save Design to Draft Box
+                    </button>
                     <button onclick="closeSuccessModal()"
                         class="w-full bg-slate-700 text-white font-bold py-3 rounded-2xl text-sm">
                         Design Another
@@ -1069,21 +1073,119 @@
         </div>
     </div>
 
+    <!-- Save Draft Modal (Item #7) -->
+    <div id="saveDraftModal" style="display:none;"
+        onclick="if(event.target===this) closeSaveDraftModal()"
+        class="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-3xl p-6 shadow-2xl text-white space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-indigo-400">Draft Box</p>
+                    <h3 class="text-lg font-black text-white">Save Design Draft</h3>
+                </div>
+                <button type="button" onclick="closeSaveDraftModal()" class="text-slate-400 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
+            </div>
+            <div class="flex items-center gap-3.5 bg-slate-800/70 p-3 rounded-2xl border border-slate-700/70">
+                <img id="saveDraftThumbPreview" alt="Design thumbnail preview"
+                    class="w-20 h-20 rounded-xl bg-slate-950 border border-slate-700 object-contain shrink-0" />
+                <div class="min-w-0 space-y-1 text-xs">
+                    <p id="saveDraftMetaPiece" class="font-black text-indigo-300 uppercase text-[10px] tracking-wider">Full Kit</p>
+                    <p id="saveDraftMetaFit" class="text-slate-200 font-bold truncate">Men's Fit · Sleeveless</p>
+                    <p id="saveDraftMetaFabric" class="text-slate-400 text-[11px] truncate">Fabric: Dri-FIT</p>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-300 mb-1.5">Draft Name</label>
+                <input id="draftNameInput" type="text" maxlength="120" placeholder="e.g. Finals Home Kit #23"
+                    onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitSaveDraft(Boolean(window.activeLoadedDraftId)); }"
+                    class="w-full bg-slate-800 border border-slate-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none placeholder-slate-500" />
+                <p id="saveDraftStorageHint" class="text-[11px] text-slate-400 mt-1.5">Saved directly to your account Draft Box.</p>
+            </div>
+            <p id="saveDraftError" class="hidden text-xs font-bold text-rose-400 bg-rose-950/40 border border-rose-500/30 p-2.5 rounded-xl"></p>
+            <div id="saveDraftActions" class="flex items-center gap-2 pt-1">
+                <button type="button" id="btnUpdateExistingDraft" onclick="submitSaveDraft(true)"
+                    class="hidden flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition cursor-pointer">
+                    Update Draft
+                </button>
+                <button type="button" id="btnSaveNewDraft" onclick="submitSaveDraft(false)"
+                    class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition cursor-pointer">
+                    Save to Draft Box
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Design Draft Box Modal (Item #7) -->
+    <div id="draftBoxModal" style="display:none;"
+        onclick="if(event.target===this) closeDraftBoxModal()"
+        class="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 w-full max-w-4xl max-h-[90vh] rounded-3xl p-6 shadow-2xl text-white flex flex-col">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-4">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/30">📁 Draft Box</span>
+                        <span id="draftBoxStorageBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Account Synced</span>
+                    </div>
+                    <h3 class="text-xl font-black text-white mt-1.5">Saved Design Drafts</h3>
+                    <p class="text-xs text-slate-400">Load, rename, or delete saved jersey and shorts designs anytime.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btnImportGuestDrafts" onclick="importGuestDraftsToAccount()"
+                        class="hidden bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer">
+                        ⬆️ Import Guest Drafts
+                    </button>
+                    <button type="button" onclick="openSaveDraftModal(); closeDraftBoxModal();"
+                        class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition cursor-pointer">
+                        + Save Current
+                    </button>
+                    <button type="button" onclick="closeDraftBoxModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white font-bold text-lg flex items-center justify-center cursor-pointer">&times;</button>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+                <div class="flex items-center gap-1.5 flex-wrap" id="draftPieceFilterTabs">
+                    <button type="button" onclick="setDraftPieceFilter('ALL')" data-draft-filter="ALL"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer transition">All</button>
+                    <button type="button" onclick="setDraftPieceFilter('full')" data-draft-filter="full"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer transition">Full Kit</button>
+                    <button type="button" onclick="setDraftPieceFilter('jersey')" data-draft-filter="jersey"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer transition">Jersey Only</button>
+                    <button type="button" onclick="setDraftPieceFilter('shorts')" data-draft-filter="shorts"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer transition">Shorts Only</button>
+                </div>
+                <input id="draftSearchInput" type="search" oninput="renderDraftBoxGrid()" placeholder="Search drafts..."
+                    class="w-full sm:w-56 bg-slate-800 border border-slate-700 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none placeholder-slate-500" />
+            </div>
+
+            <div id="draftBoxGrid" class="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pr-1 py-1">
+                <div class="sm:col-span-2 lg:col-span-3 text-center py-12 text-slate-400 text-sm">Loading saved drafts...</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="draftToast" style="display:none;"
+        class="fixed top-4 left-1/2 -translate-x-1/2 z-[160] bg-slate-900/95 border border-indigo-500/50 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-bold backdrop-blur flex items-center gap-2">
+    </div>
+
     <div id="leaveSettingsModal" style="display:none"
         class="fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-slate-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-slate-700 text-center">
             <div class="text-4xl mb-3">⚠️</div>
             <h3 class="text-lg font-black text-white mb-2">Leave 3D Jersey Studio?</h3>
             <p class="text-slate-300 text-xs leading-relaxed mb-4">
-                Your current <span class="font-bold text-amber-400">3D Jersey Studio design will not be saved</span> if you leave now.
+                Save your current design to your <span class="font-bold text-indigo-300">Draft Box</span> before heading to Settings, or discard and continue.
             </p>
             <p class="text-slate-400 text-[11px] mb-6">
                 To change your delivery address and map pin, you must update your profile in Settings.
             </p>
             <div class="space-y-2">
+                <button type="button" id="btnSaveDraftAndLeave" onclick="saveDraftAndGoToSettings()"
+                    class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-2xl transition text-xs shadow-lg shadow-indigo-950/40 cursor-pointer">
+                    💾 Save Draft &amp; Go to Settings
+                </button>
                 <button type="button" onclick="confirmLeaveToSettings()"
                     class="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 rounded-2xl transition text-xs shadow-lg shadow-rose-950/40 cursor-pointer">
-                    Discard Design & Go to Settings
+                    Discard Design &amp; Go to Settings
                 </button>
                 <button type="button" onclick="closeLeaveSettingsModal()"
                     class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-2xl transition text-xs cursor-pointer">
@@ -1263,9 +1365,37 @@
 
     <!-- Left Panel -->
     <div id="leftSidebar" class="w-80 md:w-88 xl:w-96 bg-slate-800 text-white flex flex-col z-10 shadow-2xl overflow-y-auto shrink-0 transition-all duration-300">
-        <div class="p-4 sm:p-5 border-b border-slate-700">
-            <h1 class="text-xl font-black italic text-white tracking-wide">MODELYX.</h1>
-            <p class="text-xs text-slate-400 mt-1">3D Jersey Studio</p>
+        <div class="p-4 sm:p-5 border-b border-slate-700 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h1 class="text-xl font-black italic text-white tracking-wide">MODELYX.</h1>
+                    <p class="text-xs text-slate-400 mt-0.5">3D Jersey Studio</p>
+                </div>
+                <button type="button" id="btnNewDesign" onclick="startNewDesign()" title="Clear canvas & start a fresh design"
+                    class="px-2.5 py-1.5 rounded-xl bg-slate-700/80 hover:bg-slate-700 border border-slate-600/60 text-slate-200 hover:text-white text-[11px] font-bold transition cursor-pointer shrink-0">
+                    ✨ New
+                </button>
+            </div>
+            <div id="activeDraftBar" class="hidden items-center justify-between gap-2 bg-indigo-500/15 border border-indigo-500/30 rounded-xl px-2.5 py-1.5">
+                <span id="activeDraftBadge" class="truncate text-[10px] font-bold text-indigo-300" title="Currently loaded draft"></span>
+                <button type="button" id="btnQuickSaveDraft" onclick="quickSaveDraft()" title="Quick update loaded draft (Ctrl+S)"
+                    class="px-2 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black transition cursor-pointer shrink-0">
+                    ⚡ Update
+                </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="openSaveDraftModal()" title="Save to Draft Box (Ctrl+S)"
+                    class="flex items-center justify-center gap-1.5 bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-200 hover:text-white font-bold py-2 px-2.5 rounded-xl text-[11px] transition cursor-pointer">
+                    <span>💾</span>
+                    <span>Save Draft</span>
+                </button>
+                <button type="button" onclick="openDraftBoxModal()"
+                    class="flex items-center justify-center gap-1.5 bg-slate-700/80 hover:bg-slate-700 border border-slate-600/60 text-slate-200 hover:text-white font-bold py-2 px-2.5 rounded-xl text-[11px] transition cursor-pointer">
+                    <span>📁</span>
+                    <span>Draft Box</span>
+                    <span id="draftBoxCount" class="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[9px] font-black">0</span>
+                </button>
+            </div>
         </div>
 
         <div class="p-4 sm:p-5 space-y-4 flex-1 font-sans">
@@ -2214,7 +2344,7 @@
     </div>
 
     <script type="module">
-    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261128_shorts_piece_sync';
+    import { initEditor, getCurrentDesign } from '/static/js/editor/editor.js?v=20261128_race_fix';
     initEditor();
      setTimeout(function() {
          const c = document.getElementById('canvasFront2D');
@@ -2296,6 +2426,45 @@
         }
         const urlParams = new URLSearchParams(window.location.search);
         const urlPiece = urlParams.get('piece');
+        const openDraftsParam = urlParams.get('openDrafts');
+        const remixParam = urlParams.get('remix');
+
+        if (remixParam === '1') {
+            let loadedRemix = false;
+            try {
+                const rawRemix = localStorage.getItem('modelyx_remix_design');
+                localStorage.removeItem('modelyx_remix_design');
+                if (rawRemix) {
+                    const parsedRemix = JSON.parse(rawRemix);
+                    if (parsedRemix && typeof parsedRemix === 'object' && typeof window.loadDesignDraft === 'function') {
+                        window.activeLoadedDraftId = null;
+                        window.activeLoadedDraftName = '';
+                        if (typeof window.updateActiveDraftBadge === 'function') window.updateActiveDraftBadge();
+                        window.loadDesignDraft(parsedRemix);
+                        window.closeProductSelectModal();
+                        if (typeof window.showDraftToast === 'function') {
+                            window.showDraftToast('🎨 Order loaded into Studio — customize & reorder or save as a draft!');
+                        }
+                        loadedRemix = true;
+                    }
+                }
+            } catch (e) {}
+            window._suppressAutosavePersist = false;
+            try {
+                const cleanUrl = window.location.pathname;
+                window.history.replaceState({}, document.title, cleanUrl);
+            } catch (e) {}
+            if (!loadedRemix) {
+                const fallbackChosen = sessionStorage.getItem('modelyx_product_chosen');
+                if (fallbackChosen && ['full', 'jersey', 'shorts'].includes(fallbackChosen)) {
+                    if (typeof window._updatePieceUI === 'function') window._updatePieceUI(fallbackChosen);
+                } else {
+                    window.openProductSelectModal();
+                }
+            }
+            return;
+        }
+
         const savedChosen = sessionStorage.getItem('modelyx_product_chosen');
         if (urlPiece && ['full', 'jersey', 'shorts'].includes(urlPiece)) {
             sessionStorage.setItem('modelyx_product_chosen', urlPiece);
@@ -2306,8 +2475,14 @@
             if (typeof window._updatePieceUI === 'function') {
                 window._updatePieceUI(savedChosen);
             }
-        } else {
+        } else if (openDraftsParam !== '1') {
             window.openProductSelectModal();
+        }
+        if (openDraftsParam === '1' && typeof window.openDraftBoxModal === 'function') {
+            window.openDraftBoxModal();
+        } else if (window._restoredFromAutosave && typeof window.showDraftToast === 'function') {
+            window._restoredFromAutosave = false;
+            window.showDraftToast('🔄 Restored your previous studio work automatically');
         }
     }, 200);
 
@@ -3240,18 +3415,22 @@
         }
     };
 
-    window.loadFabricStocks = async function() {
+    window.loadFabricStocks = async function(options = {}) {
         try {
             const res = await fetch('/pricing/fabrics');
             if (!res.ok) return;
             const data = await res.json();
             window.fabricStockList = data.fabrics || [];
             const design = getCurrentDesign();
-            const currentRec = findFabricEntry(design.fabricType || 'Dri-FIT');
+            const previousFabric = options.previousFabric || design.fabricType || 'Dri-FIT';
+            const currentRec = findFabricEntry(previousFabric);
             if (!isFabricSelectable(currentRec)) {
                 const firstAvail = window.fabricStockList.find(isFabricSelectable);
                 if (firstAvail && typeof window.setDesignFabric === 'function') {
                     window.setDesignFabric(firstAvail.name);
+                    if (options && options.notifyAutoSwitch && typeof window.showDraftToast === 'function') {
+                        window.showDraftToast(`⚠️ "${previousFabric}" is out of stock — switched to ${firstAvail.name}`, true);
+                    }
                 }
             }
             window.renderFabricCards();
@@ -3690,9 +3869,716 @@
     });
 
     window.addEventListener('modelyx:theme:change', updateStudioThemeUI);
+
+    // =========================================================================
+    // DESIGN DRAFT BOX CONTROLLER (Item #7: Account Sync + Guest localStorage)
+    // =========================================================================
+    const GUEST_DRAFTS_KEY = 'modelyx_guest_drafts';
+    window.activeLoadedDraftId = null;
+    window.activeLoadedDraftName = '';
+    window.savedDraftsList = [];
+    let draftPieceFilter = 'ALL';
+    let pendingDeleteDraftId = null;
+    let pendingDeleteTimer = null;
+    let editingDraftNameId = null;
+    let draftToastTimer = null;
+
+    function escapeDraftHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function isSafePreviewDataUrl(url) {
+        if (!url || typeof url !== 'string') return false;
+        return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url.trim());
+    }
+
+    function showDraftToast(msg, isError = false) {
+        const el = document.getElementById('draftToast');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = isError
+            ? 'fixed top-4 left-1/2 -translate-x-1/2 z-[160] bg-rose-950/95 border border-rose-500/60 text-rose-100 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-bold backdrop-blur flex items-center gap-2'
+            : 'fixed top-4 left-1/2 -translate-x-1/2 z-[160] bg-slate-900/95 border border-indigo-500/50 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-bold backdrop-blur flex items-center gap-2';
+        el.style.display = 'flex';
+        clearTimeout(draftToastTimer);
+        draftToastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+    window.showDraftToast = showDraftToast;
+
+    function getGuestDrafts() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(GUEST_DRAFTS_KEY) || '[]');
+            return Array.isArray(raw) ? raw : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveGuestDrafts(list) {
+        try {
+            localStorage.setItem(GUEST_DRAFTS_KEY, JSON.stringify((list || []).slice(0, 20)));
+        } catch (e) {}
+    }
+
+    function updateActiveDraftBadge() {
+        const bar = document.getElementById('activeDraftBar');
+        const badge = document.getElementById('activeDraftBadge');
+        if (!badge) return;
+        if (window.activeLoadedDraftId && window.activeLoadedDraftName) {
+            badge.textContent = `Draft: ${window.activeLoadedDraftName}`;
+            if (bar) {
+                bar.classList.remove('hidden');
+                bar.classList.add('flex');
+            }
+        } else {
+            badge.textContent = '';
+            if (bar) {
+                bar.classList.add('hidden');
+                bar.classList.remove('flex');
+            }
+        }
+    }
+    window.updateActiveDraftBadge = updateActiveDraftBadge;
+
+    function updateDraftBoxHeaderIndicators() {
+        const countEl = document.getElementById('draftBoxCount');
+        if (countEl) countEl.textContent = (window.savedDraftsList || []).length;
+
+        const token = localStorage.getItem('modelyx_token');
+        const storageBadge = document.getElementById('draftBoxStorageBadge');
+        if (storageBadge) {
+            storageBadge.textContent = token ? '☁️ Synced to Account' : '💾 Local Guest Backup';
+        }
+        const importBtn = document.getElementById('btnImportGuestDrafts');
+        const guestList = getGuestDrafts();
+        if (importBtn) {
+            if (token && guestList.length > 0) {
+                importBtn.textContent = `⬆️ Import Guest Drafts (${guestList.length})`;
+                importBtn.classList.remove('hidden');
+            } else {
+                importBtn.classList.add('hidden');
+            }
+        }
+    }
+
+    window.loadDraftsList = async function() {
+        const token = localStorage.getItem('modelyx_token');
+        if (token) {
+            try {
+                const res = await fetch('/drafts/', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    window.savedDraftsList = data.drafts || [];
+                    updateDraftBoxHeaderIndicators();
+                    return window.savedDraftsList;
+                }
+            } catch (e) {}
+        }
+        window.savedDraftsList = getGuestDrafts();
+        updateDraftBoxHeaderIndicators();
+        return window.savedDraftsList;
+    };
+
+    window.setDraftPieceFilter = function(piece) {
+        draftPieceFilter = piece || 'ALL';
+        document.querySelectorAll('#draftPieceFilterTabs button[data-draft-filter]').forEach(btn => {
+            const k = btn.getAttribute('data-draft-filter');
+            btn.className = (k === draftPieceFilter)
+                ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer transition'
+                : 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer transition';
+        });
+        renderDraftBoxGrid();
+    };
+
+    window.openSaveDraftModal = function() {
+        const design = getCurrentDesign();
+        const piece = ['full', 'jersey', 'shorts'].includes(design.viewPiece) ? design.viewPiece : 'full';
+        const pieceLabel = piece === 'shorts' ? 'Shorts Only' : (piece === 'jersey' ? 'Jersey Only' : 'Full Kit');
+
+        const thumb = typeof window.captureDesignThumbnail === 'function' ? window.captureDesignThumbnail() : null;
+        const imgEl = document.getElementById('saveDraftThumbPreview');
+        if (imgEl) {
+            if (isSafePreviewDataUrl(thumb)) {
+                imgEl.src = thumb;
+                imgEl.dataset.pendingThumb = thumb;
+            } else {
+                imgEl.removeAttribute('src');
+                imgEl.dataset.pendingThumb = '';
+            }
+        }
+
+        const elPiece = document.getElementById('saveDraftMetaPiece');
+        const elFit = document.getElementById('saveDraftMetaFit');
+        const elFab = document.getElementById('saveDraftMetaFabric');
+        if (elPiece) elPiece.textContent = pieceLabel;
+        if (elFit) {
+            const fitTxt = design.gender === 'female' ? "Women's Fit" : "Men's Fit";
+            const typeTxt = design.jerseyType === 'tshirt' ? 'T-Shirt' : 'Sleeveless';
+            elFit.textContent = piece === 'shorts' ? `${fitTxt} · Athletic Shorts` : `${fitTxt} · ${typeTxt}`;
+        }
+        if (elFab) elFab.textContent = `Fabric: ${design.fabricType || 'Dri-FIT'}`;
+
+        const nameInput = document.getElementById('draftNameInput');
+        if (nameInput) {
+            if (window.activeLoadedDraftId && window.activeLoadedDraftName) {
+                nameInput.value = window.activeLoadedDraftName;
+            } else {
+                const titleBase = piece === 'shorts'
+                    ? (design.shortsText || `Shorts #${design.number || '23'}`)
+                    : `${design.frontText || 'TEAM'} #${design.number || '23'}`;
+                nameInput.value = `${titleBase} · ${pieceLabel}`;
+            }
+        }
+
+        const token = localStorage.getItem('modelyx_token');
+        const hintEl = document.getElementById('saveDraftStorageHint');
+        if (hintEl) {
+            hintEl.textContent = token
+                ? 'Saved to your account Draft Box across devices.'
+                : 'Guest mode: saved in this browser. Sign in anytime to import to your account.';
+        }
+
+        const btnUpd = document.getElementById('btnUpdateExistingDraft');
+        const btnNew = document.getElementById('btnSaveNewDraft');
+        if (btnUpd && btnNew) {
+            if (window.activeLoadedDraftId) {
+                btnUpd.classList.remove('hidden');
+                btnUpd.textContent = 'Update Loaded Draft';
+                btnNew.textContent = 'Save as New Copy';
+            } else {
+                btnUpd.classList.add('hidden');
+                btnNew.textContent = 'Save to Draft Box';
+            }
+        }
+
+        const errEl = document.getElementById('saveDraftError');
+        if (errEl) errEl.classList.add('hidden');
+        document.getElementById('saveDraftModal').style.display = 'flex';
+        setTimeout(() => nameInput && nameInput.focus(), 50);
+    };
+
+    window.closeSaveDraftModal = function() {
+        document.getElementById('saveDraftModal').style.display = 'none';
+    };
+
+    function buildDefaultDraftName(design = getCurrentDesign()) {
+        const piece = ['full', 'jersey', 'shorts'].includes(design.viewPiece) ? design.viewPiece : 'full';
+        const pieceLabel = piece === 'shorts' ? 'Shorts Only' : (piece === 'jersey' ? 'Jersey Only' : 'Full Kit');
+        const titleBase = piece === 'shorts'
+            ? (design.shortsText || `Shorts #${design.number || '23'}`)
+            : `${design.frontText || 'TEAM'} #${design.number || '23'}`;
+        return `${titleBase} · ${pieceLabel}`;
+    }
+
+    function buildDraftPayload(name, updateExisting = false, sourceDesign = null, previewOverride = undefined, existingDraftId = null) {
+        const cleanDesign = { ...(sourceDesign || getCurrentDesign()) };
+        delete cleanDesign.customLogoImage;
+        const piece = ['full', 'jersey', 'shorts'].includes(cleanDesign.viewPiece) ? cleanDesign.viewPiece : 'full';
+        const captured = previewOverride !== undefined
+            ? previewOverride
+            : (typeof window.captureDesignThumbnail === 'function' ? window.captureDesignThumbnail() : null);
+        const resolvedId = updateExisting ? (existingDraftId || window.activeLoadedDraftId || null) : null;
+        return {
+            draft_id: resolvedId,
+            name: String(name || '').trim() || buildDefaultDraftName(cleanDesign),
+            product_type: piece,
+            gender: cleanDesign.gender || 'male',
+            jersey_type: cleanDesign.jerseyType || 'sleeveless',
+            fabric_type: cleanDesign.fabricType || 'Dri-FIT',
+            design_data: cleanDesign,
+            preview_image: isSafePreviewDataUrl(captured) ? captured : null
+        };
+    }
+
+    async function persistDraftPayload(payload, { updateActiveSelection = true } = {}) {
+        const token = localStorage.getItem('modelyx_token');
+        const isGuestId = payload.draft_id && String(payload.draft_id).startsWith('guest_');
+        if (token && !isGuestId) {
+            try {
+                const res = await fetch('/drafts/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.draft) {
+                    if (updateActiveSelection) {
+                        window.activeLoadedDraftId = data.draft.id;
+                        window.activeLoadedDraftName = data.draft.name;
+                        updateActiveDraftBadge();
+                    }
+                    await window.loadDraftsList();
+                    return { ok: true, mode: 'account', draft: data.draft };
+                }
+                if (res.status !== 401) {
+                    return { ok: false, error: data.detail || 'Could not save draft.' };
+                }
+            } catch (err) {
+                return { ok: false, error: err.message || 'Could not save draft.' };
+            }
+        }
+
+        const nowIso = new Date().toISOString();
+        const guests = getGuestDrafts();
+        const { draft_id, ...entryData } = payload;
+        if (draft_id) {
+            const idx = guests.findIndex(g => String(g.id) === String(draft_id));
+            if (idx >= 0) {
+                guests[idx] = { ...guests[idx], ...entryData, id: guests[idx].id, updated_at: nowIso };
+                saveGuestDrafts(guests);
+                if (updateActiveSelection) {
+                    window.activeLoadedDraftId = guests[idx].id;
+                    window.activeLoadedDraftName = guests[idx].name;
+                    updateActiveDraftBadge();
+                }
+                await window.loadDraftsList();
+                return { ok: true, mode: 'local', draft: guests[idx], updated: true };
+            }
+        }
+
+        const localId = `guest_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const localEntry = { ...entryData, id: localId, created_at: nowIso, updated_at: nowIso };
+        guests.unshift(localEntry);
+        saveGuestDrafts(guests);
+        if (updateActiveSelection) {
+            window.activeLoadedDraftId = localId;
+            window.activeLoadedDraftName = localEntry.name;
+            updateActiveDraftBadge();
+        }
+        await window.loadDraftsList();
+        return { ok: true, mode: 'local', draft: localEntry, updated: false };
+    }
+
+    window.submitSaveDraft = async function(updateExisting = false) {
+        const nameInput = document.getElementById('draftNameInput');
+        const errEl = document.getElementById('saveDraftError');
+        const cleanName = (nameInput?.value || '').trim();
+        if (!cleanName) {
+            if (errEl) {
+                errEl.textContent = 'Please enter a draft name.';
+                errEl.classList.remove('hidden');
+            }
+            return;
+        }
+        if (errEl) errEl.classList.add('hidden');
+
+        const thumbEl = document.getElementById('saveDraftThumbPreview');
+        const preview = (thumbEl && isSafePreviewDataUrl(thumbEl.dataset.pendingThumb))
+            ? thumbEl.dataset.pendingThumb
+            : undefined;
+        const payload = buildDraftPayload(cleanName, updateExisting, null, preview);
+        const result = await persistDraftPayload(payload, { updateActiveSelection: true });
+        if (!result.ok) {
+            if (errEl) {
+                errEl.textContent = result.error || 'Could not save draft.';
+                errEl.classList.remove('hidden');
+            }
+            return;
+        }
+        closeSaveDraftModal();
+        const verb = updateExisting ? 'Updated' : 'Saved';
+        const suffix = result.mode === 'local' ? ' locally' : '';
+        showDraftToast(`💾 ${verb} "${result.draft.name}"${suffix}`);
+    };
+
+    let isQuickSavingDraft = false;
+    window.quickSaveDraft = async function(opts = {}) {
+        if (isQuickSavingDraft) return false;
+        const hasActive = Boolean(window.activeLoadedDraftId);
+        if (!hasActive && !opts.createIfNoActive) {
+            openSaveDraftModal();
+            return false;
+        }
+        isQuickSavingDraft = true;
+        try {
+            const targetName = hasActive
+                ? (window.activeLoadedDraftName || buildDefaultDraftName())
+                : buildDefaultDraftName();
+            const payload = buildDraftPayload(targetName, hasActive);
+            const result = await persistDraftPayload(payload, { updateActiveSelection: true });
+            if (!result.ok) {
+                showDraftToast(result.error || 'Could not quick-save draft', true);
+                return false;
+            }
+            if (!opts.silent) {
+                const icon = hasActive ? '⚡ Updated' : '💾 Saved';
+                const suffix = result.mode === 'local' ? ' locally' : '';
+                showDraftToast(`${icon} "${result.draft.name}"${suffix}`);
+            }
+            return true;
+        } finally {
+            isQuickSavingDraft = false;
+        }
+    };
+
+    window.saveDraftAndGoToSettings = async function() {
+        const btn = document.getElementById('btnSaveDraftAndLeave');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Saving draft...';
+        }
+        await window.quickSaveDraft({ createIfNoActive: true, silent: true });
+        if (typeof window.persistWorkingDraft === 'function') {
+            window.persistWorkingDraft();
+        }
+        closeLeaveSettingsModal();
+        location.href = '/settings.html';
+    };
+
+    window.saveOrderedDesignToDrafts = function() {
+        window.activeLoadedDraftId = null;
+        window.activeLoadedDraftName = '';
+        updateActiveDraftBadge();
+        closeSuccessModal();
+        openSaveDraftModal();
+    };
+
+    window.startNewDesign = function() {
+        window.activeLoadedDraftId = null;
+        window.activeLoadedDraftName = '';
+        updateActiveDraftBadge();
+        if (typeof window.resetToNewDesign === 'function') {
+            window.resetToNewDesign();
+        }
+        openProductSelectModal();
+        showDraftToast('✨ Canvas reset — pick a product to start fresh');
+    };
+
+    window.duplicateSavedDraft = async function(draftId) {
+        const draft = (window.savedDraftsList || []).find(d => String(d.id) === String(draftId));
+        if (!draft) return;
+        const copyName = `${draft.name || 'Draft'} (Copy)`.slice(0, 120);
+        const sourceDesign = {
+            ...(draft.design_data || {}),
+            viewPiece: draft.product_type || (draft.design_data && draft.design_data.viewPiece) || 'full',
+            gender: draft.gender || (draft.design_data && draft.design_data.gender) || 'male',
+            jerseyType: draft.jersey_type || (draft.design_data && draft.design_data.jerseyType) || 'sleeveless',
+            fabricType: draft.fabric_type || (draft.design_data && draft.design_data.fabricType) || 'Dri-FIT'
+        };
+        const payload = buildDraftPayload(copyName, false, sourceDesign, draft.preview_image || null);
+        const result = await persistDraftPayload(payload, { updateActiveSelection: false });
+        if (!result.ok) {
+            showDraftToast(result.error || 'Could not duplicate draft', true);
+            return;
+        }
+        renderDraftBoxGrid();
+        showDraftToast(`📋 Duplicated "${result.draft.name}"`);
+    };
+
+    document.addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+        e.preventDefault();
+        const saveModal = document.getElementById('saveDraftModal');
+        if (saveModal && saveModal.style.display === 'flex') {
+            window.submitSaveDraft(Boolean(window.activeLoadedDraftId));
+        } else if (window.activeLoadedDraftId) {
+            window.quickSaveDraft();
+        } else {
+            openSaveDraftModal();
+        }
+    });
+
+    window.openDraftBoxModal = async function() {
+        pendingDeleteDraftId = null;
+        editingDraftNameId = null;
+        const searchEl = document.getElementById('draftSearchInput');
+        if (searchEl) searchEl.value = '';
+        draftPieceFilter = 'ALL';
+        document.getElementById('draftBoxModal').style.display = 'flex';
+        window.setDraftPieceFilter('ALL');
+        await window.loadDraftsList();
+        renderDraftBoxGrid();
+    };
+
+    window.closeDraftBoxModal = function() {
+        pendingDeleteDraftId = null;
+        editingDraftNameId = null;
+        document.getElementById('draftBoxModal').style.display = 'none';
+    };
+
+    window.renderDraftBoxGrid = function() {
+        const grid = document.getElementById('draftBoxGrid');
+        if (!grid) return;
+        const query = (document.getElementById('draftSearchInput')?.value || '').trim().toLowerCase();
+        const items = (window.savedDraftsList || []).filter(d => {
+            if (draftPieceFilter !== 'ALL' && (d.product_type || 'full') !== draftPieceFilter) return false;
+            if (!query) return true;
+            return [d.name, d.fabric_type, d.product_type, d.gender, d.jersey_type].some(v =>
+                String(v || '').toLowerCase().includes(query)
+            );
+        });
+
+        if (!items.length) {
+            grid.innerHTML = `
+                <div class="sm:col-span-2 lg:col-span-3 flex flex-col items-center justify-center py-12 px-4 text-center bg-slate-950/50 border border-dashed border-slate-700 rounded-2xl">
+                    <div class="text-4xl mb-2">📁</div>
+                    <p class="text-sm font-bold text-slate-200">No saved drafts match this view</p>
+                    <p class="text-xs text-slate-400 mt-1 mb-4">Click "Save Draft" anytime while customizing to store jerseys or shorts here.</p>
+                    <button type="button" onclick="closeDraftBoxModal(); openSaveDraftModal();"
+                        class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer transition">
+                        Save Current Design
+                    </button>
+                </div>
+            `;
+            return;
+        }
+
+        grid.innerHTML = items.map(d => {
+            const safeId = escapeDraftHtml(String(d.id));
+            const safeName = escapeDraftHtml(d.name || 'Untitled Draft');
+            const piece = d.product_type || 'full';
+            const pieceLabel = piece === 'shorts' ? 'Shorts Only' : (piece === 'jersey' ? 'Jersey Only' : 'Full Kit');
+            const fitLabel = d.gender === 'female' ? "Women's" : "Men's";
+            const silLabel = piece === 'shorts' ? 'Shorts' : (d.jersey_type === 'tshirt' ? 'T-Shirt' : 'Tank');
+            const dd = d.design_data || {};
+            const baseC = /^#[0-9a-fA-F]{3,8}$/.test(dd.baseColor || '') ? dd.baseColor : '#4F46E5';
+            const accC = /^#[0-9a-fA-F]{3,8}$/.test(dd.accentColor || '') ? dd.accentColor : '#7C3AED';
+            const dateStr = d.updated_at ? new Date(d.updated_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : 'Saved';
+            const hasThumb = isSafePreviewDataUrl(d.preview_image);
+            const isActive = String(window.activeLoadedDraftId) === String(d.id);
+            const isRenaming = String(editingDraftNameId) === String(d.id);
+            const isConfirmDel = String(pendingDeleteDraftId) === String(d.id);
+
+            return `
+            <div class="bg-slate-950/70 border ${isActive ? 'border-indigo-500 ring-1 ring-indigo-500/50' : 'border-slate-800'} rounded-2xl p-3.5 flex flex-col justify-between gap-3">
+                <div class="flex gap-3">
+                    <div class="w-20 h-20 rounded-xl bg-[#030712] border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                        ${hasThumb
+                            ? `<img src="${d.preview_image}" alt="${safeName}" class="w-full h-full object-contain" />`
+                            : `<div class="w-10 h-10 rounded-lg border border-white/20" style="background:${baseC}"></div>`}
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        ${isRenaming ? `
+                            <div class="space-y-1.5">
+                                <input id="renameDraftInput_${safeId}" type="text" maxlength="120" value="${safeName}"
+                                    class="w-full bg-slate-800 border border-indigo-500 rounded-lg px-2 py-1 text-xs text-white outline-none" />
+                                <div class="flex gap-1">
+                                    <button type="button" onclick="saveInlineRenameDraft('${safeId}')" class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold cursor-pointer">Save</button>
+                                    <button type="button" onclick="cancelInlineRenameDraft()" class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px] font-bold cursor-pointer">Cancel</button>
+                                </div>
+                            </div>
+                        ` : `
+                            <div class="flex items-start justify-between gap-1">
+                                <p class="font-bold text-sm text-white truncate" title="${safeName}">${safeName}</p>
+                                <button type="button" onclick="startInlineRenameDraft('${safeId}')" title="Rename draft"
+                                    class="text-[11px] text-slate-400 hover:text-white shrink-0 cursor-pointer">✏️</button>
+                            </div>
+                        `}
+                        <div class="flex flex-wrap gap-1">
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">${pieceLabel}</span>
+                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${fitLabel} · ${silLabel}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-400 pt-0.5">
+                            <span class="w-2.5 h-2.5 rounded border border-white/20 inline-block" style="background:${baseC}"></span>
+                            <span class="w-2.5 h-2.5 rounded border border-white/20 inline-block" style="background:${accC}"></span>
+                            <span class="truncate">${escapeDraftHtml(d.fabric_type || 'Dri-FIT')} · ${dateStr}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 pt-1 border-t border-slate-800/80">
+                    <button type="button" onclick="loadSavedDraft('${safeId}')"
+                        class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-1.5 px-2.5 rounded-xl text-xs transition cursor-pointer">
+                        Load Design
+                    </button>
+                    <button type="button" onclick="duplicateSavedDraft('${safeId}')" title="Duplicate draft"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+                        📋
+                    </button>
+                    <button type="button" onclick="handleDeleteDraftClick('${safeId}')"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${isConfirmDel ? 'bg-rose-600 text-white' : 'bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 border border-slate-700'}">
+                        ${isConfirmDel ? 'Confirm?' : 'Delete'}
+                    </button>
+                </div>
+            </div>`;
+        }).join('');
+    };
+
+    window.loadSavedDraft = function(draftId) {
+        const draft = (window.savedDraftsList || []).find(d => String(d.id) === String(draftId));
+        if (!draft) return;
+        const designPayload = {
+            ...(draft.design_data || {}),
+            viewPiece: draft.product_type || (draft.design_data && draft.design_data.viewPiece) || 'full',
+            gender: draft.gender || (draft.design_data && draft.design_data.gender) || 'male',
+            jerseyType: draft.jersey_type || (draft.design_data && draft.design_data.jerseyType) || 'sleeveless',
+            fabricType: draft.fabric_type || (draft.design_data && draft.design_data.fabricType) || 'Dri-FIT'
+        };
+        if (typeof window.loadDesignDraft === 'function') {
+            window.loadDesignDraft(designPayload);
+        }
+        window.activeLoadedDraftId = draft.id;
+        window.activeLoadedDraftName = draft.name;
+        updateActiveDraftBadge();
+        closeProductSelectModal();
+        closeDraftBoxModal();
+        showDraftToast(`🎨 Loaded "${draft.name}"`);
+    };
+
+    window.startInlineRenameDraft = function(draftId) {
+        editingDraftNameId = draftId;
+        renderDraftBoxGrid();
+        setTimeout(() => {
+            const inp = document.getElementById(`renameDraftInput_${draftId}`);
+            if (inp) { inp.focus(); inp.select(); }
+        }, 30);
+    };
+
+    window.cancelInlineRenameDraft = function() {
+        editingDraftNameId = null;
+        renderDraftBoxGrid();
+    };
+
+    window.saveInlineRenameDraft = async function(draftId) {
+        const inp = document.getElementById(`renameDraftInput_${draftId}`);
+        const newName = (inp?.value || '').trim();
+        if (!newName) return;
+
+        const token = localStorage.getItem('modelyx_token');
+        if (token && !String(draftId).startsWith('guest_')) {
+            try {
+                const res = await fetch(`/drafts/${draftId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ name: newName })
+                });
+                if (!res.ok) throw new Error('Rename failed');
+                const data = await res.json();
+                if (String(window.activeLoadedDraftId) === String(draftId)) {
+                    window.activeLoadedDraftName = data.draft.name;
+                    updateActiveDraftBadge();
+                }
+                editingDraftNameId = null;
+                await window.loadDraftsList();
+                renderDraftBoxGrid();
+                showDraftToast('✏️ Draft renamed');
+                return;
+            } catch (e) {
+                showDraftToast('Could not rename draft', true);
+                return;
+            }
+        }
+
+        const guests = getGuestDrafts();
+        const idx = guests.findIndex(g => String(g.id) === String(draftId));
+        if (idx >= 0) {
+            guests[idx].name = newName;
+            guests[idx].updated_at = new Date().toISOString();
+            saveGuestDrafts(guests);
+            if (String(window.activeLoadedDraftId) === String(draftId)) {
+                window.activeLoadedDraftName = newName;
+                updateActiveDraftBadge();
+            }
+        }
+        editingDraftNameId = null;
+        await window.loadDraftsList();
+        renderDraftBoxGrid();
+        showDraftToast('✏️ Local draft renamed');
+    };
+
+    window.handleDeleteDraftClick = async function(draftId) {
+        if (String(pendingDeleteDraftId) !== String(draftId)) {
+            pendingDeleteDraftId = draftId;
+            clearTimeout(pendingDeleteTimer);
+            pendingDeleteTimer = setTimeout(() => {
+                pendingDeleteDraftId = null;
+                if (document.getElementById('draftBoxModal')?.style.display === 'flex') {
+                    renderDraftBoxGrid();
+                }
+            }, 3500);
+            renderDraftBoxGrid();
+            return;
+        }
+        pendingDeleteDraftId = null;
+        clearTimeout(pendingDeleteTimer);
+
+        const token = localStorage.getItem('modelyx_token');
+        if (token && !String(draftId).startsWith('guest_')) {
+            try {
+                const res = await fetch(`/drafts/${draftId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!res.ok) throw new Error('Delete failed');
+                if (String(window.activeLoadedDraftId) === String(draftId)) {
+                    window.activeLoadedDraftId = null;
+                    window.activeLoadedDraftName = '';
+                    updateActiveDraftBadge();
+                }
+                await window.loadDraftsList();
+                renderDraftBoxGrid();
+                showDraftToast('🗑️ Draft deleted');
+                return;
+            } catch (e) {
+                showDraftToast('Could not delete draft', true);
+                return;
+            }
+        }
+
+        const guests = getGuestDrafts().filter(g => String(g.id) !== String(draftId));
+        saveGuestDrafts(guests);
+        if (String(window.activeLoadedDraftId) === String(draftId)) {
+            window.activeLoadedDraftId = null;
+            window.activeLoadedDraftName = '';
+            updateActiveDraftBadge();
+        }
+        await window.loadDraftsList();
+        renderDraftBoxGrid();
+        showDraftToast('🗑️ Local draft deleted');
+    };
+
+    window.importGuestDraftsToAccount = async function() {
+        const token = localStorage.getItem('modelyx_token');
+        const guests = getGuestDrafts();
+        if (!token || !guests.length) return;
+        let imported = 0;
+        const remaining = [];
+        for (const g of guests) {
+            try {
+                const res = await fetch('/drafts/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        name: g.name || 'Imported Draft',
+                        product_type: g.product_type || 'full',
+                        gender: g.gender || 'male',
+                        jersey_type: g.jersey_type || 'sleeveless',
+                        fabric_type: g.fabric_type || 'Dri-FIT',
+                        design_data: g.design_data || {},
+                        preview_image: isSafePreviewDataUrl(g.preview_image) ? g.preview_image : null
+                    })
+                });
+                if (res.ok) imported++;
+                else remaining.push(g);
+            } catch (e) {
+                remaining.push(g);
+            }
+        }
+        saveGuestDrafts(remaining);
+        await window.loadDraftsList();
+        renderDraftBoxGrid();
+        showDraftToast(imported ? `⬆️ Imported ${imported} guest draft${imported > 1 ? 's' : ''}` : 'Could not import guest drafts', imported === 0);
+    };
+
     window.addEventListener('DOMContentLoaded', () => {
         window.loadPricingConfig();
         window.loadFabricStocks();
+        window.loadDraftsList();
         updateStudioThemeUI();
         const role = localStorage.getItem('modelyx_user_role');
         const setup = localStorage.getItem('modelyx_shipping_setup');

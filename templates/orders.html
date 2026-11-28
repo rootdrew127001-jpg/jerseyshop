@@ -486,6 +486,15 @@
 
                             ${window.OrderPreview ? OrderPreview.renderCardHTML(order, 'cust-ord') : ''}
 
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                                <button type="button" onclick="remixOrderInStudio(${order.id})"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 text-xs font-bold transition cursor-pointer">
+                                    <span>🎨</span>
+                                    <span>Remix in Studio</span>
+                                </button>
+                                <span class="text-[11px] text-slate-400 font-medium">Load this design into 3D/2D Studio to tweak or save as draft</span>
+                            </div>
+
                             ${paymentBadge(order)}
                         </div>`;
                     }).join('');
@@ -802,6 +811,72 @@
                 if (cancelModal && cancelModal.style.display === 'flex') closeCancelModal();
             }
         });
+
+        window.remixOrderInStudio = function(orderId) {
+            const order = cachedOrders.find(item => item.id === orderId);
+            if (!order) return;
+            const specs = window.OrderPreview ? OrderPreview.parseNotes(order.notes, order) : {};
+            const piece = ['full', 'jersey', 'shorts'].includes(specs.piece) ? specs.piece : 'full';
+            const remixDesign = {
+                viewPiece: piece,
+                gender: specs.isFemale ? 'female' : (specs.gender === 'female' ? 'female' : 'male'),
+                jerseyType: specs.jerseyType === 'tshirt' ? 'tshirt' : 'sleeveless',
+                baseColor: specs.baseColor || order.base_color || '#4F46E5',
+                accentColor: specs.accentColor || order.accent_color || '#7C3AED',
+                tertiaryColor: specs.tertiaryColor || '#ffffff',
+                pattern: specs.pattern || order.pattern || 'none',
+                logo: specs.logo || 'none',
+                font: specs.font || 'athletic',
+                customFont: (specs.customFont && specs.customFont !== 'None') ? specs.customFont : '',
+                finish: (specs.finish || 'matte').toLowerCase(),
+                fabricType: specs.fabricType || order.fabric_type || 'Dri-FIT',
+                frontText: specs.frontText !== undefined ? specs.frontText : (order.team_name || 'TEAM'),
+                backName: specs.backName !== undefined ? specs.backName : 'PLAYER',
+                number: String(specs.number || order.player_number || '23'),
+                sponsorText: specs.sponsorText || '',
+                showFrontText: specs.showFrontText !== false,
+                showBackText: specs.showBackText !== false,
+                showFrontNumber: specs.showFrontNumber !== false,
+                showBackNumber: specs.showBackNumber !== false,
+                showSponsor: Boolean(specs.showSponsor && specs.sponsorText),
+                frontNumberSize: specs.frontNumberSize || 140,
+                backNumberSize: specs.backNumberSize || 140,
+                outlineWeight: specs.outlineWeight !== undefined ? specs.outlineWeight : 8,
+                logoSize: specs.logoSize || 60,
+                logoX: specs.logoX !== undefined ? specs.logoX : 256,
+                logoY: specs.logoY !== undefined ? specs.logoY : 150,
+                sponsorX: specs.sponsorX !== undefined ? specs.sponsorX : 256,
+                sponsorY: specs.sponsorY !== undefined ? specs.sponsorY : 220,
+                numberX: specs.numberX !== undefined ? specs.numberX : 256,
+                numberY: specs.numberY !== undefined ? specs.numberY : 340,
+                teamX: specs.teamX !== undefined ? specs.teamX : 256,
+                teamY: specs.teamY !== undefined ? specs.teamY : 90,
+                backNameX: specs.backNameX !== undefined ? specs.backNameX : 256,
+                backNameY: specs.backNameY !== undefined ? specs.backNameY : 380,
+                backNumberX: specs.backNumberX !== undefined ? specs.backNumberX : 256,
+                backNumberY: specs.backNumberY !== undefined ? specs.backNumberY : 290,
+                matchJerseyColors: specs.matchJerseyColors !== false,
+                shortsBaseColor: specs.shortsBaseColor || specs.baseColor || order.base_color || '#4F46E5',
+                shortsAccentColor: specs.shortsAccentColor || specs.accentColor || order.accent_color || '#7C3AED',
+                showShortsLogo: specs.showShortsLogo !== false,
+                showShortsNumber: specs.showShortsNumber !== false,
+                showShortsText: Boolean(specs.showShortsText && specs.shortsText),
+                shortsText: specs.shortsText || '',
+                shortsNumberX: specs.shortsNumberX !== undefined ? specs.shortsNumberX : 127,
+                shortsNumberY: specs.shortsNumberY !== undefined ? specs.shortsNumberY : 385,
+                shortsNumberSize: specs.shortsNumberSize || 54,
+                shortsLogoX: specs.shortsLogoX !== undefined ? specs.shortsLogoX : 385,
+                shortsLogoY: specs.shortsLogoY !== undefined ? specs.shortsLogoY : 385,
+                shortsLogoSize: specs.shortsLogoSize || 46,
+                shortsTextX: specs.shortsTextX !== undefined ? specs.shortsTextX : 385,
+                shortsTextY: specs.shortsTextY !== undefined ? specs.shortsTextY : 320,
+                shortsTextSize: specs.shortsTextSize || 32
+            };
+            try {
+                localStorage.setItem('modelyx_remix_design', JSON.stringify(remixDesign));
+            } catch (e) {}
+            location.href = '/editor.html?remix=1';
+        };
 
         window.cancelOrder = (orderId) => openCancelModal(orderId);
 

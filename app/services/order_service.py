@@ -254,11 +254,21 @@ def remove_order(db: Session, order_id: int, actor_name: str = "Admin", reason: 
     db.refresh(order)
     return order
 
+def _order_tracks_fabric_stock(order: Order) -> bool:
+    """Return True if this order participated in transactional fabric stock tracking."""
+    if not order or not order.pricing_breakdown:
+        return False
+    try:
+        bd = json.loads(order.pricing_breakdown) if isinstance(order.pricing_breakdown, str) else order.pricing_breakdown
+        return isinstance(bd, dict) and "fabric_type" in bd
+    except Exception:
+        return False
+
 def restore_order(db: Session, order_id: int):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         return None, "Order not found"
-    if order.status == "Cancelled" and int(getattr(order, "fabric_deducted", 0) or 0) == 0:
+    if order.status == "Cancelled" and int(getattr(order, "fabric_deducted", 0) or 0) == 0 and _order_tracks_fabric_stock(order):
         reserved_fabric, stock_error = _reserve_fabric_stock(
             db, order.fabric_type or "Dri-FIT", max(int(order.quantity or 1), 1)
         )

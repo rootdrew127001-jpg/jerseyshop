@@ -3,9 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
-from app.core.database import engine, Base, ensure_order_shipping_columns, ensure_chat_tables, ensure_fabric_stock_table, get_db
+from app.core.database import engine, Base, ensure_order_shipping_columns, ensure_chat_tables, ensure_fabric_stock_table, ensure_design_draft_table, get_db
 from app.models.models import User
-from app.routers import auth, notifications, orders, ai, payments, geo, admin_staff, pricing, chat
+from app.routers import auth, notifications, orders, ai, payments, geo, admin_staff, pricing, chat, drafts
 from app.core.config import ALLOWED_ORIGINS, ENV, SECRET_KEY, ALGORITHM
 from jose import jwt
 import os
@@ -15,6 +15,7 @@ try:
     ensure_order_shipping_columns()
     ensure_chat_tables()
     ensure_fabric_stock_table()
+    ensure_design_draft_table()
     from app.core.database import SessionLocal
     from app.services.user_service import ensure_default_admin, ensure_dev_accounts
     from app.services.pricing_service import ensure_default_pricing, ensure_default_fabrics
@@ -61,6 +62,7 @@ app.include_router(geo.router)
 app.include_router(admin_staff.router)
 app.include_router(pricing.router)
 app.include_router(chat.router)
+app.include_router(drafts.router)
 @app.get("/api")
 def root():
     return {

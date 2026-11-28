@@ -163,6 +163,29 @@ def ensure_fabric_stock_table():
                 for col_name, col_def in missing:
                     conn.execute(text(f"ALTER TABLE fabric_stocks ADD COLUMN {col_name} {col_def}"))
 
+def ensure_design_draft_table():
+    from app.models.models import DesignDraft
+    DesignDraft.__table__.create(bind=engine, checkfirst=True)
+    inspector = inspect(engine)
+    if inspector.has_table("design_drafts"):
+        cols = {col["name"] for col in inspector.get_columns("design_drafts")}
+        missing = [
+            (col_name, col_def)
+            for col_name, col_def in [
+                ("product_type", "VARCHAR(20) NOT NULL DEFAULT 'full'"),
+                ("gender", "VARCHAR(20) NULL DEFAULT 'male'"),
+                ("jersey_type", "VARCHAR(20) NULL DEFAULT 'sleeveless'"),
+                ("fabric_type", "VARCHAR(50) NULL DEFAULT 'Dri-FIT'"),
+                ("preview_image", "LONGTEXT NULL"),
+                ("updated_at", "DATETIME NULL"),
+            ]
+            if col_name not in cols
+        ]
+        if missing:
+            with engine.begin() as conn:
+                for col_name, col_def in missing:
+                    conn.execute(text(f"ALTER TABLE design_drafts ADD COLUMN {col_name} {col_def}"))
+
 def get_db():
     db = SessionLocal()
     try:

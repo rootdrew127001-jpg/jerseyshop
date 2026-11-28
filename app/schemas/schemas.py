@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr
-from typing import Optional, List, Any
+from typing import Any, Optional, List, Any
 from datetime import datetime
 
 
@@ -145,6 +145,27 @@ class FabricStockUpdate(BaseModel):
     low_stock_threshold: Optional[int] = None
     is_active: Optional[int] = None
     delta: Optional[int] = None
+
+
+class DesignDraftCreate(BaseModel):
+    draft_id: Optional[int] = None
+    name: str
+    product_type: Optional[str] = "full"
+    gender: Optional[str] = "male"
+    jersey_type: Optional[str] = "sleeveless"
+    fabric_type: Optional[str] = "Dri-FIT"
+    design_data: Any
+    preview_image: Optional[str] = None
+
+
+class DesignDraftUpdate(BaseModel):
+    name: Optional[str] = None
+    product_type: Optional[str] = None
+    gender: Optional[str] = None
+    jersey_type: Optional[str] = None
+    fabric_type: Optional[str] = None
+    design_data: Optional[Any] = None
+    preview_image: Optional[str] = None
 
 class NotificationResponse(BaseModel):
     id: int
