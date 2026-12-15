@@ -1,90 +1,32 @@
-import { initViewer, loadJerseyModel, setPartColor, setTrimColor, applyTextureToPanel, applyTextureToBack, applyTextureToShortsFront, applyTextureToShortsBack, applyMaterialFinish, changeEnvironment, playAnimation, getAvailableAnimations, getCurrentAnimation, fitCameraToObject, setCameraAngle, setCameraFocus, triggerShowcaseSpin, setMannequinSkin, getCurrentMannequinSkin, PRESET_SKINS } from './threeViewer.js?v=20261128_race_fix';
-import { buildTexture, buildBackTexture, buildShortsTexture, buildShortsBackTexture, renderJersey2D, renderJersey2DSide, renderShorts2D, renderShorts2DSide, renderUniform2D, renderUniform2DSide } from './textureBuilder.js?v=20261025_parity_fix';
+import { initViewer, loadJerseyModel, getActiveModel, setPartColor, setTrimColor, applyTextureToPanel, applyTextureToBack, applyTextureToShortsFront, applyTextureToShortsBack, applyMaterialFinish, changeEnvironment, fitCameraToObject, setCameraAngle, setCameraFocus, triggerShowcaseSpin, setMannequinSkin, PRESET_SKINS } from './threeViewer.js?v=20261128_race_fix';
+import { DesignStore, DEFAULT_COORDS, VIEW_PIECES, createDefaultDesign } from './designStore.js';
+import { KitRenderer, Preview2D, Viewer3D } from './kitRenderer.js';
+import { getDragTargets, findDragTarget, dragPatch } from './kitLayout.js';
 import { generateRandomDesign } from './randomDesign.js';
 import { GOOGLE_FONTS } from './googleFontsList.js';
 import { generateParameterizedPatterns } from './patternsGenerator.js';
 
-const DEFAULT_COORDS = {
-    numberSize: 140,
-    frontNumberSize: 140,
-    backNumberSize: 140,
-    outlineWeight: 8,
-    customFont: '',
-    logoSize: 60,
-    logoX: 256,
-    logoY: 155,
-    sponsorX: 256,
-    sponsorY: 222,
-    numberX: 256,
-    numberY: 340,
-    teamX: 256,
-    teamY: 96,
-    backNameX: 256,
-    backNameY: 380,
-    backNumberX: 256,
-    backNumberY: 290,
-    // Shorts front coordinates & sizes
-    shortsNumberX: 127,
-    shortsNumberY: 385,
-    shortsNumberSize: 54,
-    shortsLogoX: 385,
-    shortsLogoY: 385,
-    shortsLogoSize: 46,
-    shortsText: '',
-    showShortsText: false,
-    shortsTextX: 385,
-    shortsTextY: 320,
-    shortsTextSize: 32,
-    // Shorts back coordinates & sizes
-    shortsBackNumberX: 385,
-    shortsBackNumberY: 385,
-    shortsBackNumberSize: 54,
-    showShortsBackNumber: false,
-    shortsBackText: '',
-    showShortsBackText: false,
-    shortsBackTextX: 256,
-    shortsBackTextY: 385,
-    shortsBackTextSize: 32
-};
-
-const BASE_DESIGN_DEFAULTS = {
-    gender: 'male',
-    jerseyType: 'sleeveless',
-    baseColor: '#4F46E5',
-    accentColor: '#7C3AED',
-    tertiaryColor: '#ffffff',
-    pattern: 'none',
-    logo: 'none',
-    font: 'athletic',
-    finish: 'matte',
-    fabricType: 'Dri-FIT',
-    showroom: 'cyber',
-    frontText: 'TEAM',
-    backName: 'PLAYER',
-    number: '23',
-    sponsorText: '',
-    showFrontText: true,
-    showFrontNumber: true,
-    showBackText: true,
-    showBackNumber: true,
-    showSponsor: false,
-    skinTone: 'black',
-    // Shorts settings
-    matchJerseyColors: true,
-    shortsBaseColor: '#4F46E5',
-    shortsAccentColor: '#7C3AED',
-    showShortsLogo: true,
-    showShortsNumber: true,
-    viewPiece: 'full' // 'full' | 'jersey' | 'shorts'
-};
+/*
+ * Editor architecture
+ *
+ *   UI handlers ──store.update(patch)──▶ DesignStore ──notify──▶ KitRenderer ─▶ 2D preview + 3D viewer
+ *                                                    └────────▶ autosave (debounced)
+ *
+ * Handlers only say WHAT changed. Rendering, 2D/3D sync and saving happen in one place,
+ * so a new control is one `store.update({...})` call and can't forget to sync a view.
+ *   designStore.js  – state + defaults (Observer subject)
+ *   kitRenderer.js  – 2D preview / 3D viewer rendering (Observer, Strategy, Facade)
+ *   kitLayout.js    – shared 2D geometry + draggable elements
+ */
 
 const SESSION_DRAFT_KEY = 'modelyx_editor_draft';
 const LOCAL_AUTOSAVE_KEY = 'modelyx_autosave_draft';
+const AUTOSAVE_DELAY_MS = 400;
 
-let currentDesign = {
-    ...BASE_DESIGN_DEFAULTS,
-    ...DEFAULT_COORDS
-};
+const store = new DesignStore(createDefaultDesign());
+// Live alias of the store's state. Its identity never changes, so it never goes stale.
+const currentDesign = store.state;
+let kitRenderer = null;
 
 function persistWorkingDraft(designObj = currentDesign) {
     try {
@@ -94,6 +36,40 @@ function persistWorkingDraft(designObj = currentDesign) {
         sessionStorage.setItem(SESSION_DRAFT_KEY, json);
         localStorage.setItem(LOCAL_AUTOSAVE_KEY, json);
     } catch (e) {}
+}
+
+let autosaveTimer = 0;
+
+/** Store observer: saves the working draft shortly after the last change, not on every drag frame. */
+function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(flushAutosave, AUTOSAVE_DELAY_MS);
+}
+
+/** Writes a pending autosave now (also runs when the tab is hidden or the page unloads). */
+function flushAutosave() {
+    if (!autosaveTimer) return;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+    if (!window._suppressAutosavePersist) {
+        persistWorkingDraft(currentDesign);
+    }
+}
+
+function cancelAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+}
+
+/** Wires the 2D canvases and the Three.js viewer behind one renderer. */
+function createKitRenderer() {
+    const viewer = new Viewer3D({
+        loadJerseyModel, getActiveModel, setPartColor, setTrimColor,
+        applyTextureToPanel, applyTextureToBack, applyTextureToShortsFront, applyTextureToShortsBack,
+        applyMaterialFinish, changeEnvironment, setMannequinSkin
+    });
+    const preview = new Preview2D({ front: 'canvasFront2D', back: 'canvasBack2D', side: 'canvasSide2D' });
+    return new KitRenderer({ preview, viewer, getDesign: () => currentDesign });
 }
 
 export function initEditor() {
@@ -107,7 +83,7 @@ export function initEditor() {
     if (savedDraft) {
         try {
             const parsed = JSON.parse(savedDraft);
-            Object.assign(currentDesign, parsed);
+            store.replace(createDefaultDesign(parsed));
             if (currentDesign.customFont) {
                 loadGoogleFont(currentDesign.customFont);
             }
@@ -122,31 +98,32 @@ export function initEditor() {
         }
     }
     const savedChosenPiece = sessionStorage.getItem('modelyx_product_chosen');
-    if (!currentDesign.viewPiece && ['full', 'jersey', 'shorts'].includes(savedChosenPiece)) {
-        currentDesign.viewPiece = savedChosenPiece;
-    } else if (['full', 'jersey', 'shorts'].includes(savedChosenPiece) && (!savedDraft || currentDesign.viewPiece === 'full')) {
-        currentDesign.viewPiece = savedChosenPiece;
+    if (!currentDesign.viewPiece && VIEW_PIECES.includes(savedChosenPiece)) {
+        store.update({ viewPiece: savedChosenPiece });
+    } else if (VIEW_PIECES.includes(savedChosenPiece) && (!savedDraft || currentDesign.viewPiece === 'full')) {
+        store.update({ viewPiece: savedChosenPiece });
     }
 
     if (urlParams.get('scanned') === '1') {
         const scannedColor = localStorage.getItem('modelyx_color');
         if (scannedColor) {
-            currentDesign.baseColor = scannedColor;
+            store.update({ baseColor: scannedColor });
         }
         const scannedAccent = localStorage.getItem('modelyx_accent_color');
         if (scannedAccent) {
-            currentDesign.accentColor = scannedAccent;
+            store.update({ accentColor: scannedAccent });
         }
         const cleanUrl = window.location.pathname + (urlParams.get('exit') ? `?exit=${urlParams.get('exit')}` : '');
         window.history.replaceState({}, document.title, cleanUrl);
     }
 
+    // Always the live design object (it is never reassigned, only updated in place).
     window.currentDesign = currentDesign;
     window.applyDesign = applyDesign;
     window.syncUI = syncUI;
     window.persistWorkingDraft = () => persistWorkingDraft(currentDesign);
     window.setDesignFabric = (fabricName) => {
-        currentDesign.fabricType = fabricName || 'Dri-FIT';
+        store.update({ fabricType: fabricName || 'Dri-FIT' });
         persistWorkingDraft(currentDesign);
         if (typeof window._syncFabricUI === 'function') {
             window._syncFabricUI(currentDesign.fabricType);
@@ -155,36 +132,19 @@ export function initEditor() {
     window.loadDesignDraft = (savedDesign) => {
         if (!savedDesign || typeof savedDesign !== 'object') return;
         window._suppressAutosavePersist = false;
-        const prevGender = currentDesign.gender || 'male';
-        const prevType = currentDesign.jerseyType || 'sleeveless';
         const cleanCopy = { ...savedDesign };
         delete cleanCopy.customLogoImage;
 
-        currentDesign = {
-            ...BASE_DESIGN_DEFAULTS,
-            ...DEFAULT_COORDS,
-            ...cleanCopy
-        };
+        // One replace() redraws 2D + 3D and swaps model / showroom / skin when they differ.
+        store.replace(createDefaultDesign(cleanCopy));
         if (currentDesign.customFont) {
             loadGoogleFont(currentDesign.customFont);
         }
         syncUI(currentDesign);
-        changeEnvironment(currentDesign.showroom || 'cyber');
-        setMannequinSkin(currentDesign.skinTone || 'black');
 
-        const nextGender = currentDesign.gender || 'male';
-        const nextType = currentDesign.jerseyType || 'sleeveless';
-        if (nextGender !== prevGender || nextType !== prevType) {
-            loadJerseyModel(nextType, nextGender);
-        }
-
-        const nextPiece = ['full', 'jersey', 'shorts'].includes(currentDesign.viewPiece)
-            ? currentDesign.viewPiece
-            : 'full';
+        const nextPiece = VIEW_PIECES.includes(currentDesign.viewPiece) ? currentDesign.viewPiece : 'full';
         if (typeof window._updatePieceUI === 'function') {
             window._updatePieceUI(nextPiece);
-        } else {
-            applyDesign(currentDesign);
         }
         persistWorkingDraft(currentDesign);
         if (typeof window.loadFabricStocks === 'function') {
@@ -196,25 +156,16 @@ export function initEditor() {
     };
     window.resetToNewDesign = () => {
         window._suppressAutosavePersist = false;
-        const prevGender = currentDesign.gender || 'male';
-        const prevType = currentDesign.jerseyType || 'sleeveless';
-        currentDesign = {
-            ...BASE_DESIGN_DEFAULTS,
-            ...DEFAULT_COORDS
-        };
+        store.replace(createDefaultDesign());
         const fontSearchInput = document.getElementById('customFontSearch');
         if (fontSearchInput) fontSearchInput.value = '';
         syncUI(currentDesign);
-        changeEnvironment(currentDesign.showroom || 'cyber');
-        setMannequinSkin(currentDesign.skinTone || 'black');
-        if (prevGender !== 'male' || prevType !== 'sleeveless') {
-            loadJerseyModel('sleeveless', 'male');
-        }
         if (typeof window._updatePieceUI === 'function') {
             window._updatePieceUI('full');
-        } else {
-            applyDesign(currentDesign);
         }
+        // A brand-new design has no saved draft: drop the stored copies AND the pending autosave,
+        // otherwise the debounced save would write the blank design back a moment later.
+        cancelAutosave();
         try {
             sessionStorage.removeItem(SESSION_DRAFT_KEY);
             sessionStorage.removeItem('modelyx_product_chosen');
@@ -226,7 +177,7 @@ export function initEditor() {
     };
     window.captureDesignThumbnail = () => {
         try {
-            applyDesign(currentDesign);
+            if (kitRenderer) kitRenderer.flush(); // make sure the 2D canvas shows the live design
             const srcCanvas = document.getElementById('canvasFront2D');
             if (!srcCanvas) return null;
             const thumb = document.createElement('canvas');
@@ -243,29 +194,44 @@ export function initEditor() {
             return null;
         }
     };
-    window.setMannequinSkin = setMannequinSkin;
+    // Goes through the store so the saved design, the swatches and the 3D mannequin agree.
+    window.setMannequinSkin = (skinKey) => {
+        store.update({ skinTone: skinKey || 'black' });
+        if (typeof window._updateActiveSkinSwatches === 'function') {
+            window._updateActiveSkinSwatches(currentDesign.skinTone);
+        }
+    };
     window.PRESET_SKINS = PRESET_SKINS;
     window.switchModel = (gender, type) => {
-        if (gender) currentDesign.gender = gender;
-        if (type) currentDesign.jerseyType = type;
+        const patch = {};
+        if (gender) patch.gender = gender;
+        if (type) patch.jerseyType = type;
+        store.update(patch); // the 3D viewer reloads the GLB only if fit/silhouette actually changed
         syncUI(currentDesign);
-        loadJerseyModel(currentDesign.jerseyType, currentDesign.gender);
-        applyDesign(currentDesign);
-        setMannequinSkin(currentDesign.skinTone || 'black');
     };
 
     window._suppressAutosavePersist = isRemixMode;
 
     generateParameterizedPatterns();
     initViewer('jerseyCanvas', currentDesign.jerseyType || 'sleeveless', currentDesign.gender || 'male');
-    applyDesign(currentDesign);
-    changeEnvironment(currentDesign.showroom);
+
+    kitRenderer = createKitRenderer();
+    store.subscribe(kitRenderer.onDesignChange);
+    store.subscribe(scheduleAutosave);
+    window.addEventListener('pagehide', flushAutosave);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushAutosave();
+    });
+
+    kitRenderer.renderNow(); // first paint: 2D canvases + 3D showroom, skin and artwork
+    if (!window._suppressAutosavePersist) {
+        persistWorkingDraft(currentDesign); // keep restored/scanned values even if nothing else changes
+    }
     syncUI(currentDesign);
     bindControls();
 
     window.addEventListener('viewer:ready', () => {
-        applyDesign(currentDesign);
-        setMannequinSkin(currentDesign.skinTone || 'black');
+        kitRenderer.onModelReady(); // a new GLB has default materials: dress it with the current kit
         const activePiece = currentDesign.viewPiece || 'full';
         if (activePiece !== 'full') {
             setCameraFocus(activePiece);
@@ -283,7 +249,6 @@ function bindControls() {
     const lblGender = document.getElementById('lblGender');
 
     function updateGenderUI(gender) {
-        currentDesign.gender = gender;
         const badge2D = document.getElementById('badge2DGender');
         if (gender === 'female') {
             if (genderFemale) genderFemale.className = 'flex items-center justify-center gap-1.5 p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
@@ -304,20 +269,17 @@ function bindControls() {
         }
     }
 
+    // The store change redraws the 2D cut and makes the 3D viewer swap the model (only if it differs).
     if (genderMale) {
         genderMale.addEventListener('click', () => {
             updateGenderUI('male');
-            persistWorkingDraft();
-            loadJerseyModel(currentDesign.jerseyType, 'male');
-            applyDesign(currentDesign);
+            store.update({ gender: 'male' });
         });
     }
     if (genderFemale) {
         genderFemale.addEventListener('click', () => {
             updateGenderUI('female');
-            persistWorkingDraft();
-            loadJerseyModel(currentDesign.jerseyType, 'female');
-            applyDesign(currentDesign);
+            store.update({ gender: 'female' });
         });
     }
 
@@ -327,7 +289,6 @@ function bindControls() {
     const lblJerseyType = document.getElementById('lblJerseyType');
 
     function updateJerseyTypeUI(type) {
-        currentDesign.jerseyType = type;
         if (type === 'tshirt') {
             if (typeTshirt) {
                 typeTshirt.className = 'flex flex-col items-center justify-center p-2.5 rounded-xl text-xs font-bold transition border bg-indigo-600 border-indigo-400/50 text-white shadow-md shadow-indigo-900/30 cursor-pointer';
@@ -350,34 +311,27 @@ function bindControls() {
     if (typeSleeveless) {
         typeSleeveless.addEventListener('click', () => {
             updateJerseyTypeUI('sleeveless');
-            persistWorkingDraft();
-            loadJerseyModel('sleeveless', currentDesign.gender);
-            applyDesign(currentDesign);
+            store.update({ jerseyType: 'sleeveless' });
         });
     }
     if (typeTshirt) {
         typeTshirt.addEventListener('click', () => {
             updateJerseyTypeUI('tshirt');
-            persistWorkingDraft();
-            loadJerseyModel('tshirt', currentDesign.gender);
-            applyDesign(currentDesign);
+            store.update({ jerseyType: 'tshirt' });
         });
     }
 
     // Basic color inputs
     document.getElementById('baseColor').addEventListener('input', e => {
-        currentDesign.baseColor = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ baseColor: e.target.value });
     });
 
     document.getElementById('accentColor').addEventListener('input', e => {
-        currentDesign.accentColor = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ accentColor: e.target.value });
     });
 
     document.getElementById('tertiaryColor').addEventListener('input', e => {
-        currentDesign.tertiaryColor = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ tertiaryColor: e.target.value });
     });
 
     // Color DNA Scanner launch & quick-apply controls
@@ -394,10 +348,9 @@ function bindControls() {
         btnApplyScannedBase.addEventListener('click', () => {
             const scannedColor = localStorage.getItem('modelyx_color');
             if (scannedColor) {
-                currentDesign.baseColor = scannedColor;
                 const baseInput = document.getElementById('baseColor');
                 if (baseInput) baseInput.value = scannedColor;
-                applyDesign(currentDesign);
+                store.update({ baseColor: scannedColor });
             }
         });
     }
@@ -407,10 +360,9 @@ function bindControls() {
         btnApplyScannedAccent.addEventListener('click', () => {
             const scannedColor = localStorage.getItem('modelyx_accent_color') || localStorage.getItem('modelyx_color');
             if (scannedColor) {
-                currentDesign.accentColor = scannedColor;
                 const accentInput = document.getElementById('accentColor');
                 if (accentInput) accentInput.value = scannedColor;
-                applyDesign(currentDesign);
+                store.update({ accentColor: scannedColor });
             }
         });
     }
@@ -510,12 +462,10 @@ function bindControls() {
         card.addEventListener('click', () => {
             const pat = card.getAttribute('data-pattern');
             if (!pat) return;
-            currentDesign.pattern = pat;
             const patSelect = document.getElementById('pattern');
             if (patSelect) patSelect.value = pat;
             updatePatternCardsUI(pat);
-            applyDesign(currentDesign);
-            persistWorkingDraft();
+            store.update({ pattern: pat });
         });
     });
 
@@ -524,12 +474,10 @@ function bindControls() {
         card.addEventListener('click', () => {
             const logo = card.getAttribute('data-logo');
             if (!logo) return;
-            currentDesign.logo = logo;
             const logoSelect = document.getElementById('logo');
             if (logoSelect) logoSelect.value = logo;
             updateLogoCardsUI(logo);
-            applyDesign(currentDesign);
-            persistWorkingDraft();
+            store.update({ logo });
         });
     });
 
@@ -555,18 +503,16 @@ function bindControls() {
     const patternSelect = document.getElementById('pattern');
     if (patternSelect) {
         patternSelect.addEventListener('change', e => {
-            currentDesign.pattern = e.target.value;
             updatePatternCardsUI(e.target.value);
-            applyDesign(currentDesign);
+            store.update({ pattern: e.target.value });
         });
     }
 
     const logoSelect = document.getElementById('logo');
     if (logoSelect) {
         logoSelect.addEventListener('change', e => {
-            currentDesign.logo = e.target.value;
             updateLogoCardsUI(e.target.value);
-            applyDesign(currentDesign);
+            store.update({ logo: e.target.value });
         });
     }
 
@@ -596,10 +542,6 @@ function bindControls() {
             reader.onload = function (event) {
                 const img = new Image();
                 img.onload = function () {
-                    currentDesign.customLogoImage = img;
-                    currentDesign.logo = 'custom';
-                    currentDesign.logoSize = 20; // Must be tiny on initial load
-
                     const optCustom = document.getElementById('optCustomLogo');
                     if (optCustom) optCustom.style.display = 'block';
 
@@ -623,7 +565,8 @@ function bindControls() {
                     if (lblLogoSize) lblLogoSize.textContent = '20px';
 
                     updateLogoCardsUI('custom');
-                    applyDesign(currentDesign);
+                    // logoSize must be tiny on initial load
+                    store.update({ customLogoImage: img, logo: 'custom', logoSize: 20 });
                 };
                 img.src = event.target.result;
             };
@@ -634,39 +577,32 @@ function bindControls() {
     const logoSizeSlider = document.getElementById('logoSize');
     if (logoSizeSlider) {
         logoSizeSlider.addEventListener('input', e => {
-            currentDesign.logoSize = parseInt(e.target.value);
             const lbl = document.getElementById('lblLogoSize');
             if (lbl) lbl.textContent = e.target.value + 'px';
-            applyDesign(currentDesign);
+            store.update({ logoSize: parseInt(e.target.value) });
         });
     }
 
     document.getElementById('font').addEventListener('change', e => {
-        currentDesign.font = e.target.value;
-        currentDesign.customFont = '';
         const fontSearchInput = document.getElementById('customFontSearch');
         if (fontSearchInput) fontSearchInput.value = '';
-        applyDesign(currentDesign);
+        store.update({ font: e.target.value, customFont: '' });
     });
 
     document.getElementById('frontText').addEventListener('input', e => {
-        currentDesign.frontText = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ frontText: e.target.value });
     });
 
     document.getElementById('backName').addEventListener('input', e => {
-        currentDesign.backName = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ backName: e.target.value });
     });
 
     document.getElementById('number').addEventListener('input', e => {
-        currentDesign.number = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ number: e.target.value });
     });
 
     document.getElementById('sponsorText').addEventListener('input', e => {
-        currentDesign.sponsorText = e.target.value;
-        applyDesign(currentDesign);
+        store.update({ sponsorText: e.target.value });
     });
 
     const visibilityToggles = ['showFrontText', 'showFrontNumber', 'showBackText', 'showBackNumber', 'showSponsor'];
@@ -674,21 +610,19 @@ function bindControls() {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('change', e => {
-                currentDesign[id] = e.target.checked;
-                applyDesign(currentDesign);
+                store.update({ [id]: e.target.checked });
             });
         }
     });
 
-    // Material finish buttons
+    // Material finish buttons (the 3D viewer applies the finish; autosave now remembers it)
     const finishes = ['matte', 'satin', 'metallic', 'carbon'];
     finishes.forEach(f => {
         const id = 'finish' + f.charAt(0).toUpperCase() + f.slice(1);
         const btn = document.getElementById(id);
         if (btn) {
             btn.addEventListener('click', () => {
-                currentDesign.finish = f;
-                applyMaterialFinish(f);
+                store.update({ finish: f });
                 syncUI(currentDesign);
             });
         }
@@ -701,8 +635,7 @@ function bindControls() {
         const btn = document.getElementById(id);
         if (btn) {
             btn.addEventListener('click', () => {
-                currentDesign.showroom = s;
-                changeEnvironment(s);
+                store.update({ showroom: s });
                 syncUI(currentDesign);
             });
         }
@@ -714,7 +647,7 @@ function bindControls() {
     // Random design generator
     document.getElementById('randomBtn').addEventListener('click', () => {
         const rand = generateRandomDesign();
-        currentDesign = {
+        store.replace({
             ...currentDesign,
             ...rand,
             frontText: rand.teamName || 'TEAM',
@@ -725,12 +658,10 @@ function bindControls() {
             showFrontNumber: true,
             showBackText: true,
             showBackNumber: true,
-            showSponsor: !!rand.sponsorText
-        };
-        Object.assign(currentDesign, DEFAULT_COORDS);
+            showSponsor: !!rand.sponsorText,
+            ...DEFAULT_COORDS
+        });
         syncUI(currentDesign);
-        applyDesign(currentDesign);
-        changeEnvironment(currentDesign.showroom);
         hideReasoning();
     });
 
@@ -886,10 +817,10 @@ function bindControls() {
 
             if (res.ok && suggestion) {
                 const targetGender = suggestion.gender || currentDesign.gender || 'male';
-                const genderChanged = targetGender !== currentDesign.gender;
 
-                // Merge updates into currentDesign while strictly preserving custom coordinates & untouched properties
-                currentDesign = {
+                // Merge updates into the design while strictly preserving custom coordinates & untouched properties.
+                // A gender change makes the 3D viewer swap the model by itself.
+                store.replace({
                     ...currentDesign,
                     gender: targetGender,
                     baseColor: suggestion.baseColor || currentDesign.baseColor,
@@ -912,14 +843,8 @@ function bindControls() {
                     showBackText: true,
                     showBackNumber: true,
                     showSponsor: !!(suggestion.sponsorText || currentDesign.sponsorText)
-                };
-
-                if (genderChanged) {
-                    loadJerseyModel(currentDesign.jerseyType, targetGender);
-                }
+                });
                 syncUI(currentDesign);
-                applyDesign(currentDesign);
-                changeEnvironment(currentDesign.showroom);
 
                 aiChatHistory.push({ role: 'user', content: promptText });
                 const replyText = suggestion.assistantReply || suggestion.reasoning || 'Design updated successfully!';
@@ -974,30 +899,27 @@ function bindControls() {
     const fontSizeFrontNumber = document.getElementById('fontSizeFrontNumber');
     if (fontSizeFrontNumber) {
         fontSizeFrontNumber.addEventListener('input', e => {
-            currentDesign.frontNumberSize = parseInt(e.target.value);
             const lbl = document.getElementById('lblFrontNumberSize');
             if (lbl) lbl.textContent = e.target.value + 'px';
-            applyDesign(currentDesign);
+            store.update({ frontNumberSize: parseInt(e.target.value) });
         });
     }
 
     const fontSizeBackNumber = document.getElementById('fontSizeBackNumber');
     if (fontSizeBackNumber) {
         fontSizeBackNumber.addEventListener('input', e => {
-            currentDesign.backNumberSize = parseInt(e.target.value);
             const lbl = document.getElementById('lblBackNumberSize');
             if (lbl) lbl.textContent = e.target.value + 'px';
-            applyDesign(currentDesign);
+            store.update({ backNumberSize: parseInt(e.target.value) });
         });
     }
 
     const outlineWeight = document.getElementById('outlineWeight');
     if (outlineWeight) {
         outlineWeight.addEventListener('input', e => {
-            currentDesign.outlineWeight = parseInt(e.target.value);
             const lbl = document.getElementById('lblOutlineWeight');
             if (lbl) lbl.textContent = e.target.value + 'px';
-            applyDesign(currentDesign);
+            store.update({ outlineWeight: parseInt(e.target.value) });
         });
     }
 
@@ -1033,9 +955,8 @@ function bindControls() {
 
                     item.addEventListener('click', () => {
                         fontSearchInput.value = font;
-                        currentDesign.customFont = font;
                         loadGoogleFont(font);
-                        applyDesign(currentDesign);
+                        store.update({ customFont: font });
                         fontResultsContainer.classList.add('hidden');
                     });
                     fontResultsContainer.appendChild(item);
@@ -1061,11 +982,11 @@ function bindControls() {
 
     const canvasFront = document.getElementById('canvasFront2D');
     if (canvasFront) {
-        bindDragEvents(canvasFront, false);
+        bindDragEvents(canvasFront, 'front');
     }
     const canvasBack = document.getElementById('canvasBack2D');
     if (canvasBack) {
-        bindDragEvents(canvasBack, true);
+        bindDragEvents(canvasBack, 'back');
     }
 
     // 3D Model Skin Tone Swatches
@@ -1222,12 +1143,11 @@ function bindControls() {
     window._setActiveFocusBtn = setActiveFocusBtn;
 
     function updatePieceUI(piece) {
-        const cleanPiece = ['full', 'jersey', 'shorts'].includes(piece) ? piece : 'full';
-        currentDesign.viewPiece = cleanPiece;
+        const cleanPiece = VIEW_PIECES.includes(piece) ? piece : 'full';
+        store.update({ viewPiece: cleanPiece }); // 2D switches layout strategy; autosave persists it
         try {
             sessionStorage.setItem('modelyx_product_chosen', cleanPiece);
         } catch (e) {}
-        persistWorkingDraft();
 
         [
             { btn: btnPieceFull, id: 'full' },
@@ -1273,7 +1193,6 @@ function bindControls() {
 
         setActiveFocusBtn(cleanPiece);
         setCameraFocus(cleanPiece);
-        applyDesign(currentDesign);
         if (typeof window.updatePrice === 'function') {
             window.updatePrice();
         }
@@ -1315,51 +1234,48 @@ function bindControls() {
     const customShortsContainer = document.getElementById('customShortsColorsContainer');
     if (cbMatchJersey) {
         cbMatchJersey.addEventListener('change', e => {
-            currentDesign.matchJerseyColors = e.target.checked;
-            if (currentDesign.matchJerseyColors) {
+            const matchJerseyColors = e.target.checked;
+            if (matchJerseyColors) {
                 if (customShortsContainer) customShortsContainer.classList.add('hidden');
-                currentDesign.shortsBaseColor = currentDesign.baseColor;
-                currentDesign.shortsAccentColor = currentDesign.accentColor;
+                // the store's shorts-colour rule copies the jersey colours across
+                store.update({ matchJerseyColors });
             } else {
                 if (customShortsContainer) customShortsContainer.classList.remove('hidden');
                 const baseIn = document.getElementById('shortsBaseColor');
                 const accIn = document.getElementById('shortsAccentColor');
-                if (baseIn) currentDesign.shortsBaseColor = baseIn.value;
-                if (accIn) currentDesign.shortsAccentColor = accIn.value;
+                const patch = { matchJerseyColors };
+                if (baseIn) patch.shortsBaseColor = baseIn.value;
+                if (accIn) patch.shortsAccentColor = accIn.value;
+                store.update(patch);
             }
-            applyDesign(currentDesign);
         });
     }
 
     const shortsBaseInput = document.getElementById('shortsBaseColor');
     if (shortsBaseInput) {
         shortsBaseInput.addEventListener('input', e => {
-            currentDesign.shortsBaseColor = e.target.value;
-            applyDesign(currentDesign);
+            store.update({ shortsBaseColor: e.target.value });
         });
     }
 
     const shortsAccentInput = document.getElementById('shortsAccentColor');
     if (shortsAccentInput) {
         shortsAccentInput.addEventListener('input', e => {
-            currentDesign.shortsAccentColor = e.target.value;
-            applyDesign(currentDesign);
+            store.update({ shortsAccentColor: e.target.value });
         });
     }
 
     const cbShortsLogo = document.getElementById('showShortsLogo');
     if (cbShortsLogo) {
         cbShortsLogo.addEventListener('change', e => {
-            currentDesign.showShortsLogo = e.target.checked;
-            applyDesign(currentDesign);
+            store.update({ showShortsLogo: e.target.checked });
         });
     }
 
     const cbShortsNumber = document.getElementById('showShortsNumber');
     if (cbShortsNumber) {
         cbShortsNumber.addEventListener('change', e => {
-            currentDesign.showShortsNumber = e.target.checked;
-            applyDesign(currentDesign);
+            store.update({ showShortsNumber: e.target.checked });
         });
     }
 
@@ -1368,9 +1284,8 @@ function bindControls() {
     const lblShortsNumberSize = document.getElementById('lblShortsNumberSize');
     if (sliderShortsNumberSize) {
         sliderShortsNumberSize.addEventListener('input', e => {
-            currentDesign.shortsNumberSize = parseInt(e.target.value, 10);
+            store.update({ shortsNumberSize: parseInt(e.target.value, 10) });
             if (lblShortsNumberSize) lblShortsNumberSize.textContent = `${currentDesign.shortsNumberSize}px`;
-            applyDesign(currentDesign);
         });
     }
 
@@ -1379,9 +1294,8 @@ function bindControls() {
     const lblShortsLogoSize = document.getElementById('lblShortsLogoSize');
     if (sliderShortsLogoSize) {
         sliderShortsLogoSize.addEventListener('input', e => {
-            currentDesign.shortsLogoSize = parseInt(e.target.value, 10);
+            store.update({ shortsLogoSize: parseInt(e.target.value, 10) });
             if (lblShortsLogoSize) lblShortsLogoSize.textContent = `${currentDesign.shortsLogoSize}px`;
-            applyDesign(currentDesign);
         });
     }
 
@@ -1390,20 +1304,18 @@ function bindControls() {
     const shortsTextContainer = document.getElementById('shortsTextContainer');
     if (cbShortsText) {
         cbShortsText.addEventListener('change', e => {
-            currentDesign.showShortsText = e.target.checked;
+            store.update({ showShortsText: e.target.checked });
             if (shortsTextContainer) {
                 if (currentDesign.showShortsText) shortsTextContainer.classList.remove('hidden');
                 else shortsTextContainer.classList.add('hidden');
             }
-            applyDesign(currentDesign);
         });
     }
 
     const inputShortsText = document.getElementById('shortsText');
     if (inputShortsText) {
         inputShortsText.addEventListener('input', e => {
-            currentDesign.shortsText = e.target.value;
-            applyDesign(currentDesign);
+            store.update({ shortsText: e.target.value });
         });
     }
 
@@ -1411,33 +1323,24 @@ function bindControls() {
     const lblShortsTextSize = document.getElementById('lblShortsTextSize');
     if (sliderShortsTextSize) {
         sliderShortsTextSize.addEventListener('input', e => {
-            currentDesign.shortsTextSize = parseInt(e.target.value, 10);
+            store.update({ shortsTextSize: parseInt(e.target.value, 10) });
             if (lblShortsTextSize) lblShortsTextSize.textContent = `${currentDesign.shortsTextSize}px`;
-            applyDesign(currentDesign);
         });
     }
 
     // Reset Shorts Element Positions & Sizes Button
+    const SHORTS_LAYOUT_KEYS = [
+        'shortsNumberX', 'shortsNumberY', 'shortsNumberSize',
+        'shortsLogoX', 'shortsLogoY', 'shortsLogoSize',
+        'shortsTextX', 'shortsTextY', 'shortsTextSize',
+        'shortsBackNumberX', 'shortsBackNumberY', 'shortsBackNumberSize',
+        'shortsBackTextX', 'shortsBackTextY', 'shortsBackTextSize'
+    ];
     const btnResetShortsPositions = document.getElementById('btnResetShortsPositions');
     if (btnResetShortsPositions) {
         btnResetShortsPositions.addEventListener('click', () => {
-            currentDesign.shortsNumberX = DEFAULT_COORDS.shortsNumberX;
-            currentDesign.shortsNumberY = DEFAULT_COORDS.shortsNumberY;
-            currentDesign.shortsNumberSize = DEFAULT_COORDS.shortsNumberSize;
-            currentDesign.shortsLogoX = DEFAULT_COORDS.shortsLogoX;
-            currentDesign.shortsLogoY = DEFAULT_COORDS.shortsLogoY;
-            currentDesign.shortsLogoSize = DEFAULT_COORDS.shortsLogoSize;
-            currentDesign.shortsTextX = DEFAULT_COORDS.shortsTextX;
-            currentDesign.shortsTextY = DEFAULT_COORDS.shortsTextY;
-            currentDesign.shortsTextSize = DEFAULT_COORDS.shortsTextSize;
-            currentDesign.shortsBackNumberX = DEFAULT_COORDS.shortsBackNumberX;
-            currentDesign.shortsBackNumberY = DEFAULT_COORDS.shortsBackNumberY;
-            currentDesign.shortsBackNumberSize = DEFAULT_COORDS.shortsBackNumberSize;
-            currentDesign.shortsBackTextX = DEFAULT_COORDS.shortsBackTextX;
-            currentDesign.shortsBackTextY = DEFAULT_COORDS.shortsBackTextY;
-            currentDesign.shortsBackTextSize = DEFAULT_COORDS.shortsBackTextSize;
+            store.update(Object.fromEntries(SHORTS_LAYOUT_KEYS.map(key => [key, DEFAULT_COORDS[key]])));
             syncUI(currentDesign);
-            applyDesign(currentDesign);
         });
     }
 
@@ -1459,7 +1362,9 @@ function setupSkinToneControls() {
 
     function updateActiveSwatches(activeKey) {
         const resolved = PRESET_SKINS[activeKey] ? activeKey : (activeKey === 'obsidian' ? 'black' : (activeKey === 'matte-white' ? 'white' : (activeKey === 'cyber-chrome' ? 'grey' : 'black')));
-        currentDesign.skinTone = resolved;
+        if (currentDesign.skinTone !== resolved) {
+            store.update({ skinTone: resolved }); // normalises legacy skin keys from old drafts
+        }
         const skinObj = PRESET_SKINS[resolved] || PRESET_SKINS['black'];
         if (lblActiveSkin) {
             lblActiveSkin.textContent = skinObj.name;
@@ -1494,7 +1399,7 @@ function setupSkinToneControls() {
 
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                setMannequinSkin(skin.id);
+                store.update({ skinTone: skin.id }); // 3D mannequin updates and the choice is now saved
                 updateActiveSwatches(skin.id);
             });
             container.appendChild(btn);
@@ -1506,73 +1411,19 @@ function setupSkinToneControls() {
     window._updateActiveSkinSwatches = updateActiveSwatches;
 }
 
-function applyDesign(design) {
-    // If matchJerseyColors is true, ensure shorts colors match jersey
-    if (design.matchJerseyColors !== false) {
-        design.shortsBaseColor = design.baseColor;
-        design.shortsAccentColor = design.accentColor;
+/**
+ * Legacy entry point (also exposed as window.applyDesign). Renders synchronously.
+ *  - the live design: re-broadcast it (callers may have mutated it directly) and draw now;
+ *  - any other object: a throwaway preview (e.g. a roster player) — drawn, never saved.
+ * New code should call `store.update({...})` instead.
+ */
+function applyDesign(design = currentDesign) {
+    if (!kitRenderer) return;
+    if (!design || design === currentDesign) {
+        store.touch();
+        kitRenderer.flush();
     } else {
-        design.shortsBaseColor = design.shortsBaseColor || design.baseColor;
-        design.shortsAccentColor = design.shortsAccentColor || design.accentColor;
-    }
-
-    const canvasFront = document.getElementById('canvasFront2D');
-    const canvasBack = document.getElementById('canvasBack2D');
-    const canvasSide = document.getElementById('canvasSide2D');
-
-    const piece = design.viewPiece || 'full';
-
-    if (canvasFront) {
-        if (piece === 'shorts') {
-            renderShorts2D(canvasFront, design, false);
-        } else if (piece === 'jersey') {
-            renderJersey2D(canvasFront, design, false);
-        } else {
-            renderUniform2D(canvasFront, design, false);
-        }
-    }
-    if (canvasBack) {
-        if (piece === 'shorts') {
-            renderShorts2D(canvasBack, design, true);
-        } else if (piece === 'jersey') {
-            renderJersey2D(canvasBack, design, true);
-        } else {
-            renderUniform2D(canvasBack, design, true);
-        }
-    }
-    if (canvasSide) {
-        if (piece === 'shorts') {
-            renderShorts2DSide(canvasSide, design, false);
-        } else if (piece === 'jersey') {
-            renderJersey2DSide(canvasSide, design, false);
-        } else {
-            renderUniform2DSide(canvasSide, design, false);
-        }
-    }
-
-    setPartColor('jersey_body', design.baseColor);
-    setPartColor('jersey_front', design.baseColor);
-    setPartColor('jersey_back', design.baseColor);
-    setTrimColor(design.accentColor, design.tertiaryColor || '#ffffff');
-
-    const frontTexture = buildTexture(design);
-    applyTextureToPanel(frontTexture);
-
-    const backTexture = buildBackTexture(design);
-    applyTextureToBack(backTexture);
-
-    // Apply shorts textures & colors to 3D model
-    setPartColor('shorts', design.shortsBaseColor || design.baseColor);
-    const shortsFrontTexture = buildShortsTexture(design);
-    applyTextureToShortsFront(shortsFrontTexture);
-
-    const shortsBackTexture = buildShortsBackTexture(design);
-    applyTextureToShortsBack(shortsBackTexture);
-
-    // Apply material finishes in Three.js (both jersey and shorts)
-    applyMaterialFinish(design.finish);
-    if (!window._suppressAutosavePersist) {
-        persistWorkingDraft(design);
+        kitRenderer.renderPreview(design);
     }
 }
 
@@ -1896,7 +1747,8 @@ function loadGoogleFont(fontName) {
 
         if (document.fonts) {
             document.fonts.load(`1em "${fontName}"`).then(() => {
-                applyDesign(currentDesign);
+                // The glyphs just became available: redraw the artwork (no design change, nothing to save).
+                if (kitRenderer) kitRenderer.invalidateArtwork();
             }).catch(err => {
                 console.warn("Could not load custom font:", fontName, err);
             });
@@ -1904,264 +1756,7 @@ function loadGoogleFont(fontName) {
     }
 }
 
-function getDraggableElementsFront(design) {
-    const list = [];
-    const piece = design.viewPiece || 'full';
-
-    // 1. Jersey Front Elements (shown in 'full' or 'jersey')
-    if (piece !== 'shorts') {
-        const isFull = (piece !== 'jersey');
-        const scale = isFull ? 0.58 : 1.0;
-        const offsetX = isFull ? (512 - 512 * scale) / 2 : 0;
-        const offsetY = isFull ? 8 : 0;
-
-        if (design.showFrontText && design.frontText) {
-            const origX = design.teamX !== undefined ? design.teamX : 256;
-            const origY = design.teamY !== undefined ? design.teamY : 96;
-            const rawW = Math.max(100, (design.frontText || '').length * 20);
-            const rawH = 40;
-            list.push({
-                name: 'teamName',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: scale,
-                x: offsetX + origX * scale,
-                y: offsetY + origY * scale,
-                width: rawW * scale,
-                height: rawH * scale
-            });
-        }
-        if (design.showSponsor && design.sponsorText) {
-            const origX = design.sponsorX !== undefined ? design.sponsorX : 256;
-            const origY = design.sponsorY !== undefined ? design.sponsorY : 222;
-            const rawW = Math.max(120, (design.sponsorText || '').length * 22);
-            const rawH = 44;
-            list.push({
-                name: 'sponsorText',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: scale,
-                x: offsetX + origX * scale,
-                y: offsetY + origY * scale,
-                width: rawW * scale,
-                height: rawH * scale
-            });
-        }
-        if (design.logo && design.logo !== 'none') {
-            const size = design.logoSize !== undefined ? design.logoSize : 60;
-            const origX = design.logoX !== undefined ? design.logoX : 256;
-            const origY = design.logoY !== undefined ? design.logoY : 155;
-            list.push({
-                name: 'logo',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: scale,
-                x: offsetX + origX * scale,
-                y: offsetY + origY * scale,
-                width: size * scale,
-                height: size * scale
-            });
-        }
-        if (design.showFrontNumber) {
-            const frontSizeVal = design.frontNumberSize !== undefined ? design.frontNumberSize : (design.numberSize || 140);
-            const origX = design.numberX !== undefined ? design.numberX : 256;
-            const origY = design.numberY !== undefined ? design.numberY : 340;
-            const rawW = Math.max(80, (design.number || '').length * frontSizeVal * 0.5);
-            const rawH = frontSizeVal * 0.8;
-            list.push({
-                name: 'number',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: scale,
-                x: offsetX + origX * scale,
-                y: offsetY + origY * scale,
-                width: rawW * scale,
-                height: rawH * scale
-            });
-        }
-    }
-
-    // 2. Shorts Front Elements (shown in 'full' or 'shorts')
-    if (piece !== 'jersey') {
-        const isFull = (piece !== 'shorts');
-        const sScale = isFull ? 0.58 : 1.0;
-        const sOffsetX = isFull ? (512 - 512 * sScale) / 2 : 0;
-        const sOffsetY = isFull ? 210 : 0;
-
-        // Shorts Player Number
-        if (design.showShortsNumber !== false && design.number) {
-            const origX = design.shortsNumberX !== undefined ? design.shortsNumberX : 127;
-            const origY = design.shortsNumberY !== undefined ? design.shortsNumberY : 385;
-            const sizeVal = design.shortsNumberSize !== undefined ? design.shortsNumberSize : 54;
-            const rawW = Math.max(50, (design.number || '23').length * sizeVal * 0.65);
-            const rawH = sizeVal * 0.9;
-            list.push({
-                name: 'shortsNumber',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: sScale,
-                x: sOffsetX + origX * sScale,
-                y: sOffsetY + origY * sScale,
-                width: rawW * sScale,
-                height: rawH * sScale
-            });
-        }
-
-        // Shorts Crest Badge
-        if (design.showShortsLogo !== false && design.logo && design.logo !== 'none') {
-            const origX = design.shortsLogoX !== undefined ? design.shortsLogoX : 385;
-            const origY = design.shortsLogoY !== undefined ? design.shortsLogoY : 385;
-            const size = design.shortsLogoSize !== undefined ? design.shortsLogoSize : 46;
-            list.push({
-                name: 'shortsLogo',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: sScale,
-                x: sOffsetX + origX * sScale,
-                y: sOffsetY + origY * sScale,
-                width: size * sScale,
-                height: size * sScale
-            });
-        }
-
-        // Shorts Custom Text / Wordmark
-        if (design.showShortsText && design.shortsText) {
-            const origX = design.shortsTextX !== undefined ? design.shortsTextX : 385;
-            const origY = design.shortsTextY !== undefined ? design.shortsTextY : 320;
-            const size = design.shortsTextSize !== undefined ? design.shortsTextSize : 32;
-            const rawW = Math.max(50, (design.shortsText || '').length * size * 0.65);
-            const rawH = size * 0.9;
-            list.push({
-                name: 'shortsText',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: sScale,
-                x: sOffsetX + origX * sScale,
-                y: sOffsetY + origY * sScale,
-                width: rawW * sScale,
-                height: rawH * sScale
-            });
-        }
-    }
-
-    return list;
-}
-
-function getDraggableElementsBack(design) {
-    const list = [];
-    const piece = design.viewPiece || 'full';
-
-    // 1. Jersey Back Elements (shown in 'full' or 'jersey')
-    if (piece !== 'shorts') {
-        const isFull = (piece !== 'jersey');
-        const scale = isFull ? 0.58 : 1.0;
-        const offsetX = isFull ? (512 - 512 * scale) / 2 : 0;
-        const offsetY = isFull ? 8 : 0;
-
-        if (design.showBackText && design.backName) {
-            const origX = design.backNameX !== undefined ? design.backNameX : 256;
-            const origY = (design.backNameY !== undefined ? design.backNameY : 380) - 260;
-            const rawW = Math.max(120, (design.backName || '').length * 22);
-            const rawH = 44;
-            list.push({
-                name: 'backName',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: scale,
-                x: offsetX + origX * scale,
-                y: offsetY + origY * scale,
-                width: rawW * scale,
-                height: rawH * scale
-            });
-        }
-        if (design.showBackNumber) {
-            const backSizeVal = design.backNumberSize !== undefined ? design.backNumberSize : (design.numberSize || 140);
-            const origX = design.backNumberX !== undefined ? design.backNumberX : 256;
-            const origY = design.backNumberY !== undefined ? design.backNumberY : 290;
-            const rawW = Math.max(80, (design.number || '').length * backSizeVal * 0.5);
-            const rawH = backSizeVal * 0.8;
-            list.push({
-                name: 'backNumber',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: scale,
-                x: offsetX + origX * scale,
-                y: offsetY + origY * scale,
-                width: rawW * scale,
-                height: rawH * scale
-            });
-        }
-    }
-
-    // 2. Shorts Back Elements (shown in 'full' or 'shorts')
-    if (piece !== 'jersey') {
-        const isFull = (piece !== 'shorts');
-        const sScale = isFull ? 0.58 : 1.0;
-        const sOffsetX = isFull ? (512 - 512 * sScale) / 2 : 0;
-        const sOffsetY = isFull ? 210 : 0;
-
-        if (design.showShortsBackNumber && design.number) {
-            const origX = design.shortsBackNumberX !== undefined ? design.shortsBackNumberX : 385;
-            const origY = design.shortsBackNumberY !== undefined ? design.shortsBackNumberY : 385;
-            const sizeVal = design.shortsBackNumberSize !== undefined ? design.shortsBackNumberSize : 54;
-            const rawW = Math.max(50, (design.number || '23').length * sizeVal * 0.65);
-            const rawH = sizeVal * 0.9;
-            list.push({
-                name: 'shortsBackNumber',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: sScale,
-                x: sOffsetX + origX * sScale,
-                y: sOffsetY + origY * sScale,
-                width: rawW * sScale,
-                height: rawH * sScale
-            });
-        }
-
-        if (design.showShortsBackText && design.shortsBackText) {
-            const origX = design.shortsBackTextX !== undefined ? design.shortsBackTextX : 256;
-            const origY = design.shortsBackTextY !== undefined ? design.shortsBackTextY : 385;
-            const size = design.shortsBackTextSize !== undefined ? design.shortsBackTextSize : 32;
-            const rawW = Math.max(50, (design.shortsBackText || '').length * size * 0.65);
-            const rawH = size * 0.9;
-            list.push({
-                name: 'shortsBackText',
-                origJerseyX: origX,
-                origJerseyY: origY,
-                origX: origX,
-                origY: origY,
-                scale: sScale,
-                x: sOffsetX + origX * sScale,
-                y: sOffsetY + origY * sScale,
-                width: rawW * sScale,
-                height: rawH * sScale
-            });
-        }
-    }
-
-    return list;
-}
-
+/** Pointer position in preview-canvas pixels (512 space), whatever the canvas' CSS size. */
 function getMouseCoords(e, canvas) {
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -2171,89 +1766,40 @@ function getMouseCoords(e, canvas) {
     return { x, y };
 }
 
-function bindDragEvents(canvas, isBack) {
-    let activeDrag = null;
+/**
+ * Lets the user drag decorations on a 2D canvas. Which elements exist, where they are and
+ * how they move all come from kitLayout.js (DRAGGABLE_ELEMENTS), the same layout the
+ * renderer draws with — so hit boxes always match what is on screen.
+ * @param face 'front' | 'back'
+ */
+function bindDragEvents(canvas, face) {
+    let drag = null; // { target, startX, startY }
 
     canvas.addEventListener('mousedown', onStart);
     canvas.addEventListener('touchstart', onStart, { passive: true });
 
     function onStart(e) {
-        const coords = getMouseCoords(e, canvas);
-        const elements = isBack ? getDraggableElementsBack(currentDesign) : getDraggableElementsFront(currentDesign);
-        const clicked = elements.find(el =>
-            coords.x >= el.x - el.width / 2 && coords.x <= el.x + el.width / 2 &&
-            coords.y >= el.y - el.height / 2 && coords.y <= el.y + el.height / 2
-        );
-
-        if (clicked) {
-            activeDrag = {
-                name: clicked.name,
-                scale: clicked.scale || 1.0,
-                origX: clicked.origX !== undefined ? clicked.origX : clicked.origJerseyX,
-                origY: clicked.origY !== undefined ? clicked.origY : clicked.origJerseyY,
-                startCx: coords.x,
-                startCy: coords.y
-            };
-
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('touchmove', onMove, { passive: false });
-            window.addEventListener('mouseup', onEnd);
-            window.addEventListener('touchend', onEnd);
-        }
+        const p = getMouseCoords(e, canvas);
+        const target = findDragTarget(getDragTargets(currentDesign, face), p.x, p.y);
+        if (!target) return;
+        drag = { target, startX: p.x, startY: p.y };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchend', onEnd);
     }
 
     function onMove(e) {
-        if (!activeDrag) return;
+        if (!drag) return;
         if (e.cancelable) e.preventDefault();
-
-        const coords = getMouseCoords(e, canvas);
-        const dx = (coords.x - activeDrag.startCx) / (activeDrag.scale || 1.0);
-        const dy = (coords.y - activeDrag.startCy) / (activeDrag.scale || 1.0);
-
-        const newX = Math.round(Math.max(10, Math.min(502, activeDrag.origX + dx)));
-        const newY = Math.round(Math.max(10, Math.min(502, activeDrag.origY + dy)));
-
-        if (activeDrag.name === 'teamName') {
-            currentDesign.teamX = newX;
-            currentDesign.teamY = newY;
-        } else if (activeDrag.name === 'sponsorText') {
-            currentDesign.sponsorX = newX;
-            currentDesign.sponsorY = newY;
-        } else if (activeDrag.name === 'logo') {
-            currentDesign.logoX = newX;
-            currentDesign.logoY = newY;
-        } else if (activeDrag.name === 'number') {
-            currentDesign.numberX = newX;
-            currentDesign.numberY = newY;
-        } else if (activeDrag.name === 'backName') {
-            currentDesign.backNameX = newX;
-            currentDesign.backNameY = newY + 260;
-        } else if (activeDrag.name === 'backNumber') {
-            currentDesign.backNumberX = newX;
-            currentDesign.backNumberY = newY;
-        } else if (activeDrag.name === 'shortsNumber') {
-            currentDesign.shortsNumberX = newX;
-            currentDesign.shortsNumberY = newY;
-        } else if (activeDrag.name === 'shortsLogo') {
-            currentDesign.shortsLogoX = newX;
-            currentDesign.shortsLogoY = newY;
-        } else if (activeDrag.name === 'shortsText') {
-            currentDesign.shortsTextX = newX;
-            currentDesign.shortsTextY = newY;
-        } else if (activeDrag.name === 'shortsBackNumber') {
-            currentDesign.shortsBackNumberX = newX;
-            currentDesign.shortsBackNumberY = newY;
-        } else if (activeDrag.name === 'shortsBackText') {
-            currentDesign.shortsBackTextX = newX;
-            currentDesign.shortsBackTextY = newY;
-        }
-
-        applyDesign(currentDesign);
+        const p = getMouseCoords(e, canvas);
+        // Many moves per frame are coalesced by KitRenderer into a single 2D + 3D redraw.
+        store.update(dragPatch(drag.target, p.x - drag.startX, p.y - drag.startY));
     }
 
     function onEnd() {
-        if (!activeDrag) return;
-        activeDrag = null;
+        if (!drag) return;
+        drag = null;
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('touchmove', onMove);
         window.removeEventListener('mouseup', onEnd);
@@ -2261,13 +1807,9 @@ function bindDragEvents(canvas, isBack) {
     }
 
     canvas.addEventListener('mousemove', e => {
-        if (activeDrag) return;
-        const coords = getMouseCoords(e, canvas);
-        const elements = isBack ? getDraggableElementsBack(currentDesign) : getDraggableElementsFront(currentDesign);
-        const hovered = elements.some(el =>
-            coords.x >= el.x - el.width / 2 && coords.x <= el.x + el.width / 2 &&
-            coords.y >= el.y - el.height / 2 && coords.y <= el.y + el.height / 2
-        );
+        if (drag) return;
+        const p = getMouseCoords(e, canvas);
+        const hovered = findDragTarget(getDragTargets(currentDesign, face), p.x, p.y);
         canvas.style.cursor = hovered ? 'move' : 'default';
     });
 }

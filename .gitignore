@@ -18,9 +18,10 @@ GEMINI.md
 # Documentation / Internal UAT Specs
 docs/
 
-# Tests & Test Scripts
-tests/test_auth.py
-tests/
+# Tests are committed so GitHub Actions can run them (see .github/workflows/ci.yml).
+# Local test output stays out of git:
+.pytest_cache/
+uvicorn.log
 
 
 

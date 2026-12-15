@@ -1,0 +1,4 @@
+# Tools needed to run the test suite (not needed in the production image).
+# Install with: pip install -r requirements.txt -r requirements-dev.txt
+pytest
+requests

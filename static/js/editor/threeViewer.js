@@ -824,6 +824,16 @@ export function triggerShowcaseSpin(durationMs = 2800) {
 let currentModelType = 'sleeveless';
 let currentGender = 'male';
 
+// Bump when a .glb under static/assets/models/ is replaced. A stable URL lets the browser
+// reuse its (ETag-revalidated) copy instead of re-downloading the model — trey.glb alone
+// is ~5 MB — every time the user switches fit or silhouette.
+const MODEL_ASSET_VERSION = '20261128';
+
+/** The fit/silhouette most recently requested from loadJerseyModel (including fallbacks). */
+export function getActiveModel() {
+    return { jerseyType: currentModelType, gender: currentGender };
+}
+
 const FEMALE_TSHIRT_PART_ROLES = {
     tripo_part_0: 'hair',
     tripo_part_1: 'body',
@@ -853,12 +863,12 @@ export function loadJerseyModel(jerseyType = 'sleeveless', gender = 'male') {
     let modelPath = '';
     if (gender === 'female') {
         modelPath = (jerseyType === 'tshirt')
-            ? '/static/assets/models/female/tshirt%20female%20model.glb?v=' + Date.now()
-            : '/static/assets/models/female/(Female)+Sleeveless+Basketball+Jersey.glb?v=' + Date.now();
+            ? '/static/assets/models/female/tshirt%20female%20model.glb?v=' + MODEL_ASSET_VERSION
+            : '/static/assets/models/female/(Female)+Sleeveless+Basketball+Jersey.glb?v=' + MODEL_ASSET_VERSION;
     } else {
         modelPath = (jerseyType === 'tshirt')
-            ? '/static/assets/models/male/Regular+T-Shirt+Jersey+With+Sleeves.glb?v=' + Date.now()
-            : '/static/assets/models/male/trey.glb?v=' + Date.now();
+            ? '/static/assets/models/male/Regular+T-Shirt+Jersey+With+Sleeves.glb?v=' + MODEL_ASSET_VERSION
+            : '/static/assets/models/male/trey.glb?v=' + MODEL_ASSET_VERSION;
     }
     tryLoadGLB(modelPath);
 }
@@ -1063,7 +1073,7 @@ function tryLoadGLB(path) {
             } else if (currentModelType === 'tshirt') {
                 loadJerseyModel('sleeveless', 'male');
             } else if (!path.includes('trey.glb')) {
-                tryLoadGLB('/static/assets/models/male/trey.glb?v=' + Date.now());
+                tryLoadGLB('/static/assets/models/male/trey.glb?v=' + MODEL_ASSET_VERSION);
             }
         }
     );
@@ -1243,40 +1253,35 @@ export function setTrimColor(primaryColor, secondaryColor) {
     });
 }
 
-export function applyTextureToFront(canvasTexture) {
-    if (meshParts['jersey_front']) {
-        meshParts['jersey_front'].material.color.set('#ffffff');
-        meshParts['jersey_front'].material.map = canvasTexture;
-        meshParts['jersey_front'].material.needsUpdate = true;
+/**
+ * Puts a garment surface texture on a mesh. The texture's pixels are refreshed through
+ * `texture.needsUpdate`; the material only needs recompiling when the map itself is
+ * swapped (e.g. on a freshly loaded model), not on every redraw during a drag.
+ */
+function setSurfaceTexture(mesh, canvasTexture) {
+    if (!mesh || !mesh.material) return;
+    const material = mesh.material;
+    material.color.set('#ffffff');
+    if (material.map !== canvasTexture) {
+        material.map = canvasTexture;
+        material.needsUpdate = true;
     }
+}
+
+export function applyTextureToFront(canvasTexture) {
+    setSurfaceTexture(meshParts['jersey_front'], canvasTexture);
 }
 
 export function applyTextureToBack(canvasTexture) {
-    if (meshParts['jersey_back']) {
-        meshParts['jersey_back'].material.color.set('#ffffff');
-        meshParts['jersey_back'].material.map = canvasTexture;
-        meshParts['jersey_back'].material.needsUpdate = true;
-    }
+    setSurfaceTexture(meshParts['jersey_back'], canvasTexture);
 }
 
 export function applyTextureToShortsFront(canvasTexture) {
-    if (meshParts['shorts_front']) {
-        meshParts['shorts_front'].material.color.set('#ffffff');
-        meshParts['shorts_front'].material.map = canvasTexture;
-        meshParts['shorts_front'].material.needsUpdate = true;
-    } else if (meshParts['shorts']) {
-        meshParts['shorts'].material.color.set('#ffffff');
-        meshParts['shorts'].material.map = canvasTexture;
-        meshParts['shorts'].material.needsUpdate = true;
-    }
+    setSurfaceTexture(meshParts['shorts_front'] || meshParts['shorts'], canvasTexture);
 }
 
 export function applyTextureToShortsBack(canvasTexture) {
-    if (meshParts['shorts_back']) {
-        meshParts['shorts_back'].material.color.set('#ffffff');
-        meshParts['shorts_back'].material.map = canvasTexture;
-        meshParts['shorts_back'].material.needsUpdate = true;
-    }
+    setSurfaceTexture(meshParts['shorts_back'], canvasTexture);
 }
 
 export function applyTextureToPanel(canvasTexture) {
@@ -1349,8 +1354,13 @@ export function applyMaterialFinish(finishName) {
 export function changeEnvironment(envName) {
     if (!scene) return;
 
+    // Free the previous showroom's GPU resources (geometries/materials leaked on every switch before).
     while (showroomGroup.children.length > 0) {
-        showroomGroup.remove(showroomGroup.children[0]);
+        const child = showroomGroup.children[0];
+        showroomGroup.remove(child);
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+        if (child.isLight && typeof child.dispose === 'function') child.dispose();
     }
 
     if (envName === 'cyber') {

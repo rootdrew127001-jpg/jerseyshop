@@ -1,4 +1,39 @@
 import * as THREE from 'three';
+import { SURFACE_SIZE, UNIFORM_LAYOUT, BACK_NAME_ARC_RADIUS } from './kitLayout.js';
+
+/**
+ * The canvas' 2D context reset to its default state, exactly as if the canvas were new.
+ * Some pattern branches leave state behind (e.g. lineJoin/lineCap = 'round'); without a
+ * reset, a reused canvas draws later outlines differently from a fresh one — which made
+ * the reused 3D texture canvases subtly disagree with the 2D preview.
+ */
+function freshContext(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (typeof ctx.reset === 'function') {
+        ctx.reset();
+    } else {
+        canvas.width = canvas.width; // resets all context state on browsers without ctx.reset()
+    }
+    return ctx;
+}
+
+const scratchCanvases = new Map();
+
+/**
+ * A reusable offscreen canvas per purpose, in a fresh state, so the 2D preview allocates
+ * nothing per frame (it used to create ~13 canvases on every keystroke/drag).
+ */
+function getScratchCanvas(purpose) {
+    let canvas = scratchCanvases.get(purpose);
+    if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.width = SURFACE_SIZE;
+        canvas.height = SURFACE_SIZE;
+        scratchCanvases.set(purpose, canvas);
+    }
+    freshContext(canvas);
+    return canvas;
+}
 
 let cachedFrontCanvas = null;
 let cachedFrontTexture = null;
@@ -9,7 +44,7 @@ export function buildTexture(options = {}) {
         cachedFrontCanvas.width = 512;
         cachedFrontCanvas.height = 512;
     }
-    const ctx = cachedFrontCanvas.getContext('2d');
+    const ctx = freshContext(cachedFrontCanvas);
     drawRawDesign(ctx, options, false, false);
     if (!cachedFrontTexture) {
         cachedFrontTexture = new THREE.CanvasTexture(cachedFrontCanvas);
@@ -30,7 +65,7 @@ export function buildBackTexture(options = {}) {
         cachedBackCanvas.width = 512;
         cachedBackCanvas.height = 512;
     }
-    const ctx = cachedBackCanvas.getContext('2d');
+    const ctx = freshContext(cachedBackCanvas);
     drawRawDesign(ctx, options, true, false);
     if (!cachedBackTexture) {
         cachedBackTexture = new THREE.CanvasTexture(cachedBackCanvas);
@@ -51,7 +86,7 @@ export function buildShortsTexture(options = {}) {
         cachedShortsFrontCanvas.width = 512;
         cachedShortsFrontCanvas.height = 512;
     }
-    const ctx = cachedShortsFrontCanvas.getContext('2d');
+    const ctx = freshContext(cachedShortsFrontCanvas);
     drawRawShortsDesign(ctx, options, false);
     if (!cachedShortsFrontTexture) {
         cachedShortsFrontTexture = new THREE.CanvasTexture(cachedShortsFrontCanvas);
@@ -72,7 +107,7 @@ export function buildShortsBackTexture(options = {}) {
         cachedShortsBackCanvas.width = 512;
         cachedShortsBackCanvas.height = 512;
     }
-    const ctx = cachedShortsBackCanvas.getContext('2d');
+    const ctx = freshContext(cachedShortsBackCanvas);
     drawRawShortsDesign(ctx, options, true);
     if (!cachedShortsBackTexture) {
         cachedShortsBackTexture = new THREE.CanvasTexture(cachedShortsBackCanvas);
@@ -372,7 +407,7 @@ export function drawRawDesign(ctx, options, isBack = false, mirrorBack = false) 
 
         if (showBackText && backName) {
             const nameFont = getFontString('name', font, customFont);
-            drawArchedText(ctx, backName.toUpperCase(), backNameX, backNameY, 260, Math.PI * 1.5, nameFont, '#ffffff', tertiaryColor);
+            drawArchedText(ctx, backName.toUpperCase(), backNameX, backNameY, BACK_NAME_ARC_RADIUS, Math.PI * 1.5, nameFont, '#ffffff', tertiaryColor);
         }
 
         if (showBackNumber && number) {
@@ -551,7 +586,11 @@ export function pathFemaleTshirt(ctx, isBack = false) {
     ctx.closePath();
 }
 
-export function renderJersey2D(targetCanvas, options, isBack = false) {
+/**
+ * @param artwork optional pre-drawn jersey surface (the 3D texture canvas). When given it is
+ *                reused as-is, which guarantees the 2D preview shows exactly the 3D artwork.
+ */
+export function renderJersey2D(targetCanvas, options, isBack = false, artwork = null) {
     if (!targetCanvas) {
         console.error("targetCanvas is null in renderJersey2D");
         return;
@@ -565,12 +604,11 @@ export function renderJersey2D(targetCanvas, options, isBack = false) {
     const isTshirt = options && options.jerseyType === 'tshirt';
     const isFemale = options && options.gender === 'female';
 
-    const designCanvas = document.createElement('canvas');
-    designCanvas.width = 512;
-    designCanvas.height = 512;
-    const designCtx = designCanvas.getContext('2d');
-
-    drawRawDesign(designCtx, options, isBack);
+    let designCanvas = artwork;
+    if (!designCanvas) {
+        designCanvas = getScratchCanvas('jerseyArtwork');
+        drawRawDesign(designCanvas.getContext('2d'), options, isBack);
+    }
 
     ctx.save();
     const scaleFactor = width / 512;
@@ -1689,7 +1727,8 @@ function drawShortsSideStitches(ctx, isFemale = false, isRight = false) {
     ctx.restore();
 }
 
-export function renderShorts2D(targetCanvas, options = {}, isBack = false) {
+/** @param artwork optional pre-drawn shorts surface (the 3D texture canvas), reused as-is. */
+export function renderShorts2D(targetCanvas, options = {}, isBack = false, artwork = null) {
     if (!targetCanvas) return;
     const ctx = targetCanvas.getContext('2d');
     const width = targetCanvas.width;
@@ -1699,11 +1738,11 @@ export function renderShorts2D(targetCanvas, options = {}, isBack = false) {
     const isFemale = options && options.gender === 'female';
     const scaleFactor = width / 512;
 
-    const designCanvas = document.createElement('canvas');
-    designCanvas.width = 512;
-    designCanvas.height = 512;
-    const designCtx = designCanvas.getContext('2d');
-    drawRawShortsDesign(designCtx, options, isBack);
+    let designCanvas = artwork;
+    if (!designCanvas) {
+        designCanvas = getScratchCanvas('shortsArtwork');
+        drawRawShortsDesign(designCanvas.getContext('2d'), options, isBack);
+    }
 
     ctx.save();
     ctx.scale(scaleFactor, scaleFactor);
@@ -1828,40 +1867,36 @@ export function renderShorts2DSide(targetCanvas, options = {}, isRight = false) 
     ctx.restore();
 }
 
-export function renderUniform2D(targetCanvas, options = {}, isBack = false) {
+/** Draws the jersey and shorts pieces onto `ctx` at their UNIFORM_LAYOUT slots (shorts on top). */
+function compositeUniform(ctx, width, height, jerseyCanvas, shortsCanvas) {
+    const kx = width / SURFACE_SIZE;
+    const ky = height / SURFACE_SIZE;
+    [[jerseyCanvas, UNIFORM_LAYOUT.jersey], [shortsCanvas, UNIFORM_LAYOUT.shorts]].forEach(([piece, slot]) => {
+        ctx.drawImage(
+            piece,
+            slot.offsetX * kx,
+            slot.offsetY * ky,
+            SURFACE_SIZE * slot.scale * kx,
+            SURFACE_SIZE * slot.scale * ky
+        );
+    });
+}
+
+/** @param artwork optional `{ jersey, shorts }` pre-drawn surfaces for this face (the 3D texture canvases). */
+export function renderUniform2D(targetCanvas, options = {}, isBack = false, artwork = null) {
     if (!targetCanvas) return;
     const ctx = targetCanvas.getContext('2d');
     const width = targetCanvas.width;
     const height = targetCanvas.height;
     ctx.clearRect(0, 0, width, height);
 
-    const uniformCanvas = document.createElement('canvas');
-    uniformCanvas.width = 512;
-    uniformCanvas.height = 512;
-    const uCtx = uniformCanvas.getContext('2d');
+    const jerseyCanvas = getScratchCanvas('uniformJersey');
+    renderJersey2D(jerseyCanvas, options, isBack, artwork ? artwork.jersey : null);
 
-    // 1. Draw Jersey Top
-    const jerseyCanvas = document.createElement('canvas');
-    jerseyCanvas.width = 512;
-    jerseyCanvas.height = 512;
-    renderJersey2D(jerseyCanvas, options, isBack);
+    const shortsCanvas = getScratchCanvas('uniformShorts');
+    renderShorts2D(shortsCanvas, options, isBack, artwork ? artwork.shorts : null);
 
-    // 2. Draw Shorts
-    const shortsCanvas = document.createElement('canvas');
-    shortsCanvas.width = 512;
-    shortsCanvas.height = 512;
-    renderShorts2D(shortsCanvas, options, isBack);
-
-    // 3. Composite both on uniformCanvas
-    const scale = 0.58;
-    const offsetX = (512 - 512 * scale) / 2;
-    const jOffsetY = 8;
-    const sOffsetY = 210;
-
-    uCtx.drawImage(jerseyCanvas, offsetX, jOffsetY, 512 * scale, 512 * scale);
-    uCtx.drawImage(shortsCanvas, offsetX, sOffsetY, 512 * scale, 512 * scale);
-
-    ctx.drawImage(uniformCanvas, 0, 0, width, height);
+    compositeUniform(ctx, width, height, jerseyCanvas, shortsCanvas);
 }
 
 export function renderUniform2DSide(targetCanvas, options = {}, isRight = false) {
@@ -1871,30 +1906,13 @@ export function renderUniform2DSide(targetCanvas, options = {}, isRight = false)
     const height = targetCanvas.height;
     ctx.clearRect(0, 0, width, height);
 
-    const uniformCanvas = document.createElement('canvas');
-    uniformCanvas.width = 512;
-    uniformCanvas.height = 512;
-    const uCtx = uniformCanvas.getContext('2d');
-
-    const jerseySideCanvas = document.createElement('canvas');
-    jerseySideCanvas.width = 512;
-    jerseySideCanvas.height = 512;
+    const jerseySideCanvas = getScratchCanvas('uniformJerseySide');
     renderJersey2DSide(jerseySideCanvas, options, isRight);
 
-    const shortsSideCanvas = document.createElement('canvas');
-    shortsSideCanvas.width = 512;
-    shortsSideCanvas.height = 512;
+    const shortsSideCanvas = getScratchCanvas('uniformShortsSide');
     renderShorts2DSide(shortsSideCanvas, options, isRight);
 
-    const scale = 0.58;
-    const offsetX = (512 - 512 * scale) / 2;
-    const jOffsetY = 8;
-    const sOffsetY = 210;
-
-    uCtx.drawImage(jerseySideCanvas, offsetX, jOffsetY, 512 * scale, 512 * scale);
-    uCtx.drawImage(shortsSideCanvas, offsetX, sOffsetY, 512 * scale, 512 * scale);
-
-    ctx.drawImage(uniformCanvas, 0, 0, width, height);
+    compositeUniform(ctx, width, height, jerseySideCanvas, shortsSideCanvas);
 }
 
 

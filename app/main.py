@@ -46,7 +46,13 @@ app.add_middleware(
 @app.middleware("http")
 async def add_no_cache_headers(request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/static/"):
+    path = request.url.path
+    if path.startswith("/static/assets/models/"):
+        # Multi-MB 3D models: the browser may keep a copy but must revalidate it on every
+        # request (ETag -> 304), so it is always fresh yet not re-downloaded on each
+        # fit/silhouette switch in the editor.
+        response.headers["Cache-Control"] = "no-cache"
+    elif path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
